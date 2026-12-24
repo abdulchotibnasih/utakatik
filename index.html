@@ -1938,7 +1938,7 @@ function uploadsPanel() {
   const pics = show.filter(id => ['img', 'video'].includes(grp(assets.get(id)))), files = show.filter(id => ['doc', 'audio'].includes(grp(assets.get(id)))), chips = [['all', L('Semua', 'All')], ['img', L('Gambar', 'Pictures')], ['video', 'Video'], ['audio', 'Audio'], ['doc', L('Dokumen', 'Documents')]].filter(c => c[0] === 'all' || has.has(c[0]));
   return [h('button.primary', { type: 'button', style: { width: '100%' }, onclick: () => $('imgFile').click() }, ic('CloudUpload'), L('Unggah file', 'Upload files')), dz, audioCard(),
     has.size > 1 && h('div.upk', {}, chips.map(([k, t]) => h('button', { type: 'button', 'data-upk': k, class: upk === k ? 'on' : '', 'aria-pressed': String(upk === k), onclick: () => { upk = k; renderPanel(); } }, t))), files.length ? h('div', { style: { marginBottom: '14px' } }, files.map(row)) : null, h('div.grid3', {}, pics.map(pic)),
-    h('p.note', {}, L('File tetap di perangkatmu, tidak dikirim ke server. Gambar bisa juga langsung ditempel dengan Ctrl+V.', 'Files stay on your device and are never sent to a server. You can also paste pictures with Ctrl+V.'))];
+    h('p.note', {}, L('File tetap di perangkatmu. Yang dikirim, dalam keadaan terkunci, hanya gambar dan video di desain yang kamu bagikan. Gambar bisa juga langsung ditempel dengan Ctrl+V.', 'Files stay on your device. Only pictures and films in a design you share are sent, encrypted. You can also paste pictures with Ctrl+V.'))];
 }
 
 /* ───────── Video and sound ─────────
