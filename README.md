@@ -26,13 +26,17 @@ Membersihkan data browser juga menghapus desain. Simpan backup secara rutin.
 
 Isi file terenkripsi. Hanya pemegang tautan yang bisa memakai fontnya, jadi jangan sebarkan tautannya.
 
+## Kerja bareng
+
+Buka desain, pilih **Bagikan**, lalu **Buat tautan**. Ada tautan untuk mengedit dan tautan untuk melihat saja. Browser saling terhubung langsung (WebRTC). Layanan gratis PeerJS hanya mempertemukan mereka. Setidaknya satu orang yang bisa mengedit perlu membuka desainnya.
+
 ## Memperbarui
 
 Ganti `index.html` dengan versi baru. Desain yang tersimpan di alamat yang sama tidak terpengaruh.
 
 ## Privasi
 
-Desain, foto, dan dokumen diproses di browser dan tidak dikirim ke mana pun. Font dan pustaka di bawah diambil dari internet, jadi aplikasi butuh koneksi. Repositori publik memperlihatkan kode aplikasi, bukan desainmu.
+Desain, foto, dan dokumen diproses di browser dan tidak dikirim ke server mana pun. Kalau kamu membagikan desain, isinya dikirim langsung ke browser orang yang membuka tautanmu. Font dan pustaka di bawah diambil dari internet, jadi aplikasi butuh koneksi. Repositori publik memperlihatkan kode aplikasi, bukan desainmu.
 
 ## Isi
 
@@ -45,4 +49,4 @@ Model penghapus latar foto (sekitar 16 MB) diambil dari jsDelivr saat pertama di
 
 ## Komponen pihak ketiga
 
-Fabric.js (MIT), Tailwind CSS (MIT), Lucide (ISC), jsPDF (MIT), PptxGenJS (MIT), qrcode-generator (MIT), PDF.js (Apache-2.0), heic2any (MIT), ONNX Runtime Web (MIT), U²-Net (Apache-2.0), Google Fonts (sebagian besar SIL OFL).
+Fabric.js (MIT), Tailwind CSS (MIT), Lucide (ISC), jsPDF (MIT), PptxGenJS (MIT), qrcode-generator (MIT), PDF.js (Apache-2.0), heic2any (MIT), ONNX Runtime Web (MIT), PeerJS (MIT), U²-Net (Apache-2.0), Google Fonts (sebagian besar SIL OFL).

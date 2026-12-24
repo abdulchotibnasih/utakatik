@@ -315,6 +315,13 @@ textarea.fld{height:auto;padding:8px 9px;resize:vertical;min-height:64px;display
 .secs{max-height:min(46vh,380px);overflow:auto;margin:0 -8px 12px}.secs label{display:grid;grid-template-columns:20px minmax(0,1fr);gap:11px;padding:9px 8px;border-radius:9px;cursor:pointer}.secs label:hover{background:var(--soft)}.secs input{width:17px;height:17px;margin:2px 0 0;accent-color:var(--brand)}.secs b,.secs small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.secs small{color:var(--muted);font-size:12.5px}
 .shv{overflow:auto;max-height:230px;border:1px solid var(--line);border-radius:10px}.shv table{border-collapse:collapse;font-size:12.5px;width:100%}.shv td,.shv th{padding:7px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap;max-width:170px;overflow:hidden;text-overflow:ellipsis}.shv th{background:var(--soft)}.shv tr:last-child td{border-bottom:0}
 .fmt button.wide{grid-column:1/-1;display:flex;justify-content:center;gap:8px;align-items:baseline}.fmt button.wide small{display:inline}
+#peers{display:flex;flex:none}#peers .av+.av{margin-left:-7px}.av{width:30px;height:30px;border-radius:50%;color:#fff;font:700 11.5px Inter,sans-serif;display:inline-grid;place-items:center;border:2px solid #fff;flex:none}
+#share{position:relative;border:1px solid var(--line)}#share.on{border-color:#7D2AE8;color:#6A1FD0}#share.on::after{content:'';position:absolute;right:-3px;top:-3px;width:10px;height:10px;border-radius:50%;border:2px solid #fff;background:#D97706}#share[data-net=on]::after{background:#16A34A}
+#curs{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:3}#curs>div{position:absolute;left:0;top:0;transition:transform .07s linear}#curs svg{display:block}#curs span{position:absolute;left:14px;top:16px;color:#fff;font:600 11.5px Inter,sans-serif;padding:3px 7px;border-radius:7px;white-space:nowrap}
+.lnk{margin:0 0 14px}.lnk b{font-size:14px}.lnk small{display:block;color:var(--muted);font-size:13px;margin:0 0 6px}.lnk>div{display:flex;gap:8px}.lnk>div .fld{flex:1;min-width:0}.lnk>div .ghost{width:auto;margin:0;flex:none}
+.nst{font-size:13.5px;padding:9px 12px;border-radius:9px;background:#FEF3E2;color:#8A4B08;margin:12px 0}.nst[data-net=on]{background:#E7F6EC;color:#12663A}.prs{display:flex;align-items:center;gap:9px;padding:4px 0;font-size:14px}.prs small{color:var(--muted);margin-left:auto;font-size:12.5px}
+.seeing #rail,.seeing #panel,.seeing #resize,.seeing #undo,.seeing #redo,.seeing #pages .ops,.seeing #pages .pgadd,.seeing #addpage{display:none!important}.seeonly{display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:600;color:var(--muted)}
+@media(max-width:760px){#resize span,#resize svg:last-child{display:none}#top .tb{padding:0 9px}#share{padding:0 9px}#peers .av:nth-child(n+3){display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -869,10 +876,10 @@ function pushState() {
 }
 /** Records the live canvas. Safe to call often: identical states are skipped. */
 function commit() {
-  if (isHistoryProcessing || crop) return;
+  if (isHistoryProcessing || crop || seeing()) return;
   clearTimeout(soonT); soonT = 0;
   const json = serialize();
-  if (json !== liveBase) { const was = page().objects; liveBase = json; setPage({ objects: json }); spreadRep(was, json); }
+  if (json !== liveBase) { const was = page().objects, out = S.room ? keepSame(json) : json; liveBase = json; if (out !== was) { setPage({ objects: out }); spreadRep(was, out); } }
   pushState();
 }
 function commitSoon(ms = 450) { clearTimeout(soonT); soonT = setTimeout(commit, ms); }
@@ -880,7 +887,7 @@ function flush() { if (soonT) commit(); }
 /** Loads the current page's JSON onto the live canvas. A newer call always wins, so rapid undo cannot interleave. */
 async function loadLive({ keep = false } = {}) {
   stopPlay(); const tok = ++loadTok, ids = keep ? selIds() : [];
-  isHistoryProcessing = true;
+  isHistoryProcessing = true; pending.clear(); ghosts.clear();
   try {
     const a = canvas.getActiveObject();
     if (a && a.isEditing) a.exitEditing();
@@ -892,10 +899,105 @@ async function loadLive({ keep = false } = {}) {
     canvas.remove(...canvas.getObjects());
     list.forEach(prep);
     if (list.length) canvas.add(...list);
-    liveBase = serialize();
+    liveBase = serialize(); if (S.room) liveSer = serMap(liveBase);
     if (ids.length) select(list.filter(o => ids.includes(o.id)));
   } finally { if (tok === loadTok) isHistoryProcessing = false; }
   canvas.requestRenderAll(); refresh();
+}
+
+/* ───────── Shared designs: what changed ─────────
+   A shared design is a set of small values: every object, the size and background of every page, the order of objects and pages, the title and the music.
+   Each value carries the time and author of its last change and the newest one wins, so everybody ends up with the same design whatever order the changes arrive in,
+   also after working offline. Keys: P pages, T title, A music, p/<page>, z/<page> order, o/<page>/<object>. */
+const seeing = () => !!(S.room && S.room.role === 'view'), okId = x => typeof x === 'string' && /^[\w-]{1,40}$/.test(x), KEY = /^(P|T|A|[pz]\/[\w-]{1,40}|o\/[\w-]{1,40}\/[\w-]{1,40})$/, TSX = /^[0-9a-z]{9}\.[a-z0-9]{4,12}$/;
+const me = { id: uid().padEnd(8, '0'), name: '', color: '' }; let hlc = 0, shadow = new Map(), rawOrder = {}, liveSer = new Map(), pending = new Set(), ghosts = new Map(), diffT = 0, laying = false;
+const tick = () => (hlc = Math.max(Date.now(), hlc + 1)).toString(36).padStart(9, '0') + '.' + me.id;
+const serOf = o => JSON.stringify(o, (k, v) => typeof v === 'number' ? Math.round(v * 100) / 100 : v), serMap = json => new Map(JSON.parse(json).map(o => [o.id, serOf(o)]));
+const flatC = new WeakMap();
+function flatPage(p) {
+  let m = flatC.get(p); if (m) return m; m = new Map(); const ids = [];
+  JSON.parse(p.objects).forEach(o => { ids.push(o.id); m.set(`o/${p.id}/${o.id}`, JSON.stringify(o)); });
+  m.set('p/' + p.id, JSON.stringify({ w: p.w, h: p.h, bg: p.bg })); m.set('z/' + p.id, JSON.stringify(ids)); flatC.set(p, m); return m;
+}
+function flat() { const m = new Map([['P', JSON.stringify(S.pages.map(p => p.id))], ['T', JSON.stringify(S.title)], ['A', JSON.stringify(S.audio || null)]]); S.pages.forEach(p => flatPage(p).forEach((v, k) => m.set(k, v))); return m; }
+/** Every object needs an id of its own within its page. */
+function tidyIds(p) { const l = JSON.parse(p.objects), seen = new Set(); let hit = false; l.forEach(o => { if (!okId(o.id) || seen.has(o.id)) { o.id = uid(); hit = true; } seen.add(o.id); }); return hit ? { ...p, objects: JSON.stringify(l) } : p; }
+/** Changes made here since the last look, stamped with a new time. */
+function localOps() {
+  const R = S.room; if (!R || R.role === 'view') return [];
+  const pages = S.pages.map(p => flatC.has(p) ? p : tidyIds(p)); if (pages.some((p, i) => p !== S.pages[i])) { const redo = pages[S.cur] !== page(); if (hist[hi] && hist[hi].pages === S.pages) hist[hi].pages = pages; S.pages = pages; if (redo) loadLive({ keep: true }); }
+  const now = flat(), ops = []; let ts = null; const put = (k, v) => { ts = ts || tick(); R.ts[k] = ts; if (k === 'P' || k[0] === 'z') rawOrder[k] = v; ops.push([k, v, ts]); };
+  now.forEach((v, k) => { if (shadow.get(k) !== v) put(k, v); });
+  shadow.forEach((v, k) => { if (!now.has(k) && (k[0] === 'p' || (k[0] === 'o' && now.has('p/' + k.split('/')[1])))) put(k, null); });
+  shadow = now; return ops;
+}
+/** Checks a value from someone else and gives it back in our own form; undefined when it is not acceptable. */
+function cleanOp(k, v) {
+  if (v === null) return k[0] === 'o' || k[0] === 'p' ? null : undefined; if (typeof v !== 'string' || v.length > 8e6) return undefined;
+  try {
+    const x = JSON.parse(v), K = k.split('/');
+    if (k === 'P' || K[0] === 'z') return Array.isArray(x) && x.length < 5000 && x.every(okId) ? v : undefined;
+    if (k === 'T') return JSON.stringify(str(x, 80)); if (k === 'A') return JSON.stringify(x && /^[a-z0-9]+$/.test(x.id) ? { id: x.id, v: clamp(+x.v || 0, 0, 1) } : null);
+    if (K[0] === 'p') { const [p] = readProject({ app: 'racik', pages: [{ w: x.w, h: x.h, bg: x.bg, objects: [] }] }).pages; return JSON.stringify({ w: p.w, h: p.h, bg: p.bg }); }
+    const [o] = cleanObjs([x]); return o && o.id === K[2] ? JSON.stringify(o) : undefined;
+  } catch (e) { return undefined; }
+}
+/** Lays changes over a list of pages. Used for the design and for every undo state, so undo only takes back your own work. */
+function overlay(acc, fresh) {
+  const by = new Map(), at = pid => by.get(pid) || by.set(pid, { objs: new Map() }).get(pid), pc = new WeakMap(), lc = new Map(); let order = false;
+  acc.forEach(([k, v]) => { const K = k.split('/'); if (k === 'P') order = true; else if (K[0] === 'p') at(K[1]).meta = v && JSON.parse(v); else if (K[0] === 'z') at(K[1]).z = true; else if (K[0] === 'o') at(K[1]).objs.set(K[2], v); });
+  const sorted = (l, raw, id) => { const z = raw ? JSON.parse(raw) : null; if (!z) return l; const n = new Map(z.map((x, i) => [x, i])); return l.map(x => [n.has(id(x)) ? n.get(id(x)) : 1e9, id(x), x]).sort((a, b) => a[0] - b[0] || (a[1] < b[1] ? -1 : 1)).map(x => x[2]); };
+  const one = p => {
+    if (pc.has(p)) return pc.get(p); const G = by.get(p.id); let q = p;
+    if (G) { if (G.meta === null) q = null; else { q = { ...p, ...(G.meta || {}) }; if (G.objs.size || G.z) { const m = new Map(JSON.parse(p.objects).map(o => [o.id, JSON.stringify(o)])); G.objs.forEach((v, id) => v === null ? m.delete(id) : m.set(id, v)); q.objects = '[' + sorted([...m], rawOrder['z/' + p.id], x => x[0]).map(x => x[1]).join(',') + ']'; } } }
+    pc.set(p, q); return q;
+  };
+  return list => {
+    if (lc.has(list)) return lc.get(list); const out = list.map(one).filter(Boolean);
+    fresh.forEach(pid => { const G = by.get(pid); if (!out.some(p => p.id === pid)) { const base = fresh.made || (fresh.made = new Map()); if (!base.has(pid)) base.set(pid, one({ id: pid, w: 1080, h: 1080, bg: solid('#FFFFFF'), objects: '[]' })); if (base.get(pid)) out.push(base.get(pid)); } });
+    const r = order || fresh.size ? sorted(out, rawOrder.P, p => p.id) : out; lc.set(list, r); return r;
+  };
+}
+const newer = (R, ops) => (Array.isArray(ops) ? ops : []).filter(o => Array.isArray(o) && KEY.test(o[0]) && TSX.test(o[2]) && o[2] > (R.ts[o[0]] || '') && parseInt(o[2], 36) < Date.now() + 1728e5).map(([k, v, t]) => [k, cleanOp(k, v), t]).filter(o => o[1] !== undefined);
+function stamp(R, acc) { acc.forEach(([k, v, t]) => { R.ts[k] = t; hlc = Math.max(hlc, parseInt(t.split('.')[0], 36)); if (k === 'P' || k[0] === 'z') rawOrder[k] = v; }); }
+/** Applies changes from others. Gives back the ones that were really new. */
+function applyOps(ops) {
+  const R = S.room; emit(localOps()); const acc = newer(R, ops); if (!acc.length) return acc; stamp(R, acc);
+  const cp = page().id, was = page(), T = acc.find(o => o[0] === 'T'), A = acc.find(o => o[0] === 'A'), fresh = new Set(acc.filter(([k, v]) => k[0] === 'p' && v && !S.pages.some(p => 'p/' + p.id === k)).map(o => o[0].slice(2))), ov = overlay(acc, fresh);
+  const pages = ov(S.pages); hist.forEach(x => { x.pages = ov(x.pages); if (!x.pages.length) x.pages = pages; x.cur = clamp(x.cur, 0, x.pages.length - 1); });
+  S.pages = pages.length ? pages : [blankPage(was.w, was.h)]; const i = S.pages.findIndex(p => p.id === cp);
+  if (T) { S.title = JSON.parse(T[1]); const el = $('title'); if (el && document.activeElement !== el) el.value = S.title; }
+  if (A) { S.audio = JSON.parse(A[1]); renderZoom(); if (panelOpen && tab === 'uploads') renderPanel(); }
+  shadow = flat();
+  if (i < 0) { S.cur = clamp(S.cur, 0, S.pages.length - 1); canvas.discardActiveObject(); fit(); loadLive(); toast(L('Halaman ini dihapus oleh orang lain', 'Someone else deleted this page')); }
+  else { S.cur = i; if (was.w !== page().w || was.h !== page().h) fit(); acc.forEach(([k]) => { if (k.startsWith(`o/${cp}/`)) pending.add(k.split('/')[2]); else if (k === 'z/' + cp) pending.add(''); }); if (pending.size) layLive(); canvas.requestRenderAll(); if (tab === 'background' && panelOpen && was.bg !== page().bg) renderPanel(); }
+  saveSoon(); refresh(); wantAssets(acc); return acc;
+}
+/** The live canvas after a commit: untouched objects keep the stored text (measuring differs a little between computers), and work of others that is not drawn yet is kept. */
+function keepSame(json) {
+  const cur = new Map(JSON.parse(page().objects).map(o => [o.id, JSON.stringify(o)])), out = [], here = new Set();
+  JSON.parse(json).forEach(o => { const s = serOf(o); if (here.has(o.id)) { o.id = uid(); out.push(JSON.stringify(o)); return; } here.add(o.id); if (ghosts.has(o.id) || liveSer.get(o.id) === s) { if (cur.has(o.id)) out.push(cur.get(o.id)); return; } liveSer.set(o.id, s); out.push(JSON.stringify(o)); });
+  pending.forEach(id => { if (id && !here.has(id) && cur.has(id)) out.push(cur.get(id)); }); return '[' + out.join(',') + ']';
+}
+const busyObj = o => { if (!o) return false; const a = active(), T = canvas._currentTransform && canvas._currentTransform.target; return (o === a && o.isEditing) || (T && (T === o || (T._objects && T._objects.includes(o)))) || (cellEd && cellEd.id === o.id); };
+/** Draws pending changes of others on the canvas, leaving alone whatever is being typed in or dragged right now. */
+async function layLive() {
+  if (laying) return; laying = true;
+  try {
+    while (S.room && pending.size) {
+      if (isHistoryProcessing || crop) { await wait(80); continue; }
+      const P = page(), tok = loadTok, all = canvas.getObjects(), ids = [...pending].filter(id => !busyObj(all.find(o => o.id === id))); if (!ids.length) { await wait(250); continue; }
+      const text = new Map(JSON.parse(P.objects).map(o => [o.id, JSON.stringify(o)])), objs = ids.filter(id => text.has(id)).map(id => JSON.parse(text.get(id))); await Promise.race([fontsFor(objs), wait(2500)]); const made = new Map((await enliven(objs)).map(o => [o.id, o]));
+      if (!S.room || tok !== loadTok || isHistoryProcessing || crop || page().id !== P.id) continue; const now = new Map(JSON.parse(page().objects).map(o => [o.id, JSON.stringify(o)])), live = new Map(canvas.getObjects().map(o => [o.id, o])), a = active(), picked = a && !a.isEditing && !canvas._currentTransform ? selIds() : null, touch = picked && picked.some(id => ids.includes(id));
+      isHistoryProcessing = true; try {
+        if (touch) canvas.discardActiveObject();
+        for (const id of ids) { if (now.get(id) !== text.get(id) || busyObj(live.get(id))) continue; pending.delete(id); if (!id) continue; ghosts.delete(id); const old = live.get(id), n = made.get(id); if (old) canvas.remove(old); if (n) { prep(n); canvas.add(n); liveSer.set(id, serOf(n.toObject())); } else liveSer.delete(id); }
+        const n = new Map([...now.keys()].map((id, i) => [id, i])); canvas._objects.sort((x, y) => (n.has(x.id) ? n.get(x.id) : 1e9) - (n.has(y.id) ? n.get(y.id) : 1e9)); liveBase = '';
+        if (touch) select(canvas.getObjects().filter(o => picked.includes(o.id)));
+      } finally { isHistoryProcessing = false; }
+      canvas.requestRenderAll(); refresh();
+    }
+  } finally { laying = false; }
 }
 const canUndo = () => hi > 0 || !!soonT, canRedo = () => hi < hist.length - 1;
 async function goHistory(d) {
@@ -3170,7 +3272,7 @@ function fileMenu() {
 function renderTop() {
   const logo = h('button.logo', { type: 'button', id: 'gohome', title: L('Kembali ke Beranda', 'Back to home'), 'aria-label': L('Kembali ke Beranda', 'Back to home'), onclick: () => goHome() });
   logo.innerHTML = LOGO('lg-top');
-  undoB = ib('Undo2', L('Urungkan (Ctrl+Z)', 'Undo (Ctrl+Z)'), undo); redoB = ib('Redo2', L('Ulangi (Ctrl+Y)', 'Redo (Ctrl+Y)'), redo);
+  undoB = ib('Undo2', L('Urungkan (Ctrl+Z)', 'Undo (Ctrl+Z)'), undo); redoB = ib('Redo2', L('Ulangi (Ctrl+Y)', 'Redo (Ctrl+Y)'), redo); undoB.id = 'undo'; redoB.id = 'redo';
   sizeLbl = h('span');
   $('top').replaceChildren(logo,
     h('button.tb', { type: 'button', id: 'tohome', onclick: () => goHome() }, ic('House'), h('span.lbl', {}, L('Beranda', 'Home'))),
@@ -3179,7 +3281,7 @@ function renderTop() {
     h('button.tb', { type: 'button', id: 'resize', title: L('Ubah ukuran', 'Resize'), onclick: e => openPop(e.currentTarget, resizeMenu(), { width: 300 }) }, ic('Scaling'), h('span.lbl', {}, L('Ukuran', 'Resize')), sizeLbl, ic('ChevronDown')),
     h('div.div'), undoB, redoB, h('span', { id: 'status', role: 'status' }), h('div', { style: { flex: '1' } }),
     h('button.tb.helpb', { type: 'button', title: L('Pintasan keyboard', 'Keyboard shortcuts'), onclick: e => openPop(e.currentTarget, shortcuts(), { width: 330 }) }, ic('Keyboard')),
-    langBtn(),
+    langBtn(), h('div', { id: 'peers' }), !hosted && h('button.tb', { type: 'button', id: 'share', title: L('Kerja bareng', 'Work together'), onclick: shareDialog }, ic('UserPlus'), h('span.lbl', {}, L('Bagikan', 'Share'))),
     h('button.primary', { type: 'button', id: 'export', onclick: e => openPop(e.currentTarget, exportMenu(), { width: 330 }) }, ic('Download'), h('span', {}, L('Ekspor', 'Export'))));
 }
 function resizeMenu() {
@@ -3445,7 +3547,7 @@ function openMenu(x, y) {
 }
 stage.addEventListener('contextmenu', e => {
   e.preventDefault();
-  if (crop || !S.id || $('zoom').contains(e.target)) return;
+  if (crop || !S.id || seeing() || $('zoom').contains(e.target)) return;
   if (drawing) return;
   finishEdit(); setPainting(false);
   const t = canvas.findTarget(e, false), a = active();
@@ -3585,6 +3687,7 @@ function renderToolbar() {
   const k = kindOf(), a = active(), left = $('ctxL'), right = $('ctxR'), scroll = left.scrollLeft;
   if (document.activeElement && document.activeElement.id === 'fsize') return;      // do not steal focus while a size is typed
   [left, right].forEach(x => x.classList.toggle('cropping', !!crop)); $('ctx').classList.toggle('tight', k === 'text');
+  if (seeing()) { if (!left.querySelector('.seeonly')) { left.replaceChildren(h('span.seeonly', {}, ic('Eye'), L('Kamu hanya melihat. Perubahan orang lain muncul langsung.', 'View only. Changes by others appear live.'))); right.replaceChildren(h('button.chip', { type: 'button', id: 'mycopy', onclick: async () => { const id = S.id; await leaveEditor(); const n = await copyDesign(id); if (n) await openDesign(n); } }, ic('Copy'), L('Buat salinan sendiri', 'Make my own copy'))); } return; }
   if (crop) {
     left.replaceChildren(h('span.hint', { style: { marginRight: '8px' } }, L('Potong gambar', 'Crop image')), ...RATIOS.map(([v, a2, b]) => { const full = v === 'full' && crop.box.w === crop.W && crop.box.h === crop.H; return h('button.chip', { type: 'button', 'data-ratio': String(round(v, 3) || v), class: (v === 'full' ? full : v === 0 ? !crop.ratio && !(crop.box.w === crop.W && crop.box.h === crop.H) : crop.ratio === v) ? 'on' : '', onclick: () => cropRatio(v) }, L(a2, b)); }));
     right.replaceChildren(h('button.chip', { type: 'button', id: 'cropno', onclick: () => endCrop(false) }, ic('X'), h('span', {}, L('Batal', 'Cancel'))), h('button.primary', { type: 'button', id: 'cropok', style: { height: '34px' }, onclick: () => endCrop(true) }, ic('Check'), L('Terapkan', 'Apply')));
@@ -3646,7 +3749,7 @@ function refresh() {
     if (lastPages !== S.pages || lastCur !== S.cur) { if (panelOpen && tab === 'background' && lastCur !== S.cur) renderPanel(); lastPages = S.pages; lastCur = S.cur; renderPages(); }
   });
 }
-function renderAll() { closePop(); renderTop(); renderRail(); renderPanel(); renderZoom(); lastPages = null; refresh(); setStatus(); }
+function renderAll() { closePop(); renderTop(); renderRail(); renderPanel(); renderZoom(); lastPages = null; refresh(); setStatus(); seeOnly(); drawPeers(); }
 
 /* ───────────────────────── 17. Export, project files, autosave ───────────────────────── */
 /* Opened as a plain file: normal browser download. Opened as a Claude artifact: the page must ask Claude to save. */
@@ -3866,11 +3969,12 @@ function cleanObjs(list) { return (Array.isArray(list) ? list : []).filter(o => 
 const readAsset = a => ({ data: a.data, w: +a.w || 100, h: +a.h || 100, name: String(a.name || ''), ...(typeof a.svg === 'string' && a.svg ? { svg: a.svg.slice(0, 2e6) } : {}), ...(['video', 'audio', ...DOC_KINDS].includes(a.kind) ? { kind: a.kind, dur: +a.dur || 0, size: +a.size || 0, file: rawBlob(a.raw) || undefined } : {}) });
 function readProject(d) {
   if (!d || d.app !== 'racik' || !Array.isArray(d.pages) || !d.pages.length) throw new Error('format');
-  const pages = d.pages.map(p => {
+  const seenP = new Set(), pages = d.pages.map(p => {
     const w = Math.round(+p.w), ht = Math.round(+p.h), b = p.bg || {};
     if (!(w >= 40 && ht >= 40 && w <= 6000 && ht <= 6000)) throw new Error('size');
     const bg = b.type === 'gradient' && Array.isArray(b.stops) && b.stops.length > 1 && b.stops.every(s => s[0] >= 0 && s[0] <= 1 && isHex(s[1])) ? { type: 'gradient', angle: +b.angle || 0, stops: b.stops.slice(0, 8).map(s => [+s[0], s[1]]), ...(['radial', 'mesh'].includes(b.shape) ? { shape: b.shape } : {}), ...(b.shape === 'mesh' ? { seed: (+b.seed | 0) || 1 } : {}) } : solid(isHex(b.color) ? b.color : '#FFFFFF');
-    return { id: uid(), w, h: ht, bg, objects: JSON.stringify(cleanObjs(typeof p.objects === 'string' ? JSON.parse(p.objects) : p.objects)) };
+    const pid = okId(p.id) && !seenP.has(p.id) ? p.id : uid(); seenP.add(pid);
+    return { id: pid, w, h: ht, bg, objects: JSON.stringify(cleanObjs(typeof p.objects === 'string' ? JSON.parse(p.objects) : p.objects)) };
   });
   const as = Object.entries(d.assets || {}).filter(([k, a]) => /^[a-z0-9]+$/.test(k) && a && /^data:image\//.test(a.data)).map(([k, a]) => [k, readAsset(a)]);
   return { audio: d.audio && /^[a-z0-9]+$/.test(d.audio.id) ? { id: d.audio.id, v: clamp(d.audio.v == null ? .8 : +d.audio.v || 0, 0, 1) } : null, title: String(d.title || '').slice(0, 80), pages, cur: clamp(d.cur | 0, 0, pages.length - 1), uploads: (d.uploads || []).filter(x => typeof x === 'string'), fonts: Object.entries(d.fonts || {}).filter(([, v]) => /^data:/.test(v)), assets: as };
@@ -3894,7 +3998,7 @@ async function readAll(prefix) {
 }
 function setStatus(s = saveState) { saveState = s; const el = $('status'); if (el) el.textContent = { busy: L('Menyimpan…', 'Saving…'), ok: L('Tersimpan di browser ini', 'Saved in this browser'), no: L('Tidak tersimpan otomatis', 'Not saved automatically') }[s] || ''; }
 function saveSoon() {
-  if (!S.id) return;
+  if (!S.id) return; shareSoon();
   S.unsaved = true; S.updated = Date.now();
   clearTimeout(saveT); setStatus('busy'); saveT = setTimeout(() => autosave(), 700);
   clearTimeout(thumbT); thumbT = setTimeout(() => autosave(true), 4000);       // the card picture is refreshed when editing pauses
@@ -3911,10 +4015,10 @@ function liveThumb(p) {
 const canShoot = () => !crop && S.cur === 0 && !isHistoryProcessing && S.pages[0].objects === liveBase;
 function autosave(thumb = false) { clearTimeout(saveT); if (thumb) clearTimeout(thumbT); return saveQ = saveQ.then(() => doSave(thumb)); }
 async function doSave(thumb) {
-  if (!S.id) return;
+  if (!S.id) return; if (S.room) emit(localOps());
   const id = S.id, pages = S.pages, first = pages[0], ids = usedAssets(), fresh = [...new Set([...ids, ...S.uploads])].filter(a => assets.has(a) && !savedAssets.has(a));
-  const doc = { app: 'racik', version: 2, cur: S.cur, pages, ...(S.audio ? { audio: { ...S.audio } } : {}) }, lib = { uploads: S.uploads, fonts: S.fonts };
-  const meta = { id, title: S.title, w: first.w, h: first.h, n: pages.length, created: S.created, updated: S.updated, star: S.star, trashed: 0, ids, thumb: S.thumb, ...(S.tpl ? { tpl: true } : {}), ...(S.folder ? { folder: S.folder } : {}) };
+  const doc = { app: 'racik', version: 2, cur: S.cur, pages, ...(S.audio ? { audio: { ...S.audio } } : {}), ...(S.room ? { room: { v: S.room.v, e: S.room.e, role: S.room.role, owner: S.room.owner, ts: { ...S.room.ts } } } : {}) }, lib = { uploads: S.uploads, fonts: S.fonts };
+  const meta = { id, title: S.title, w: first.w, h: first.h, n: pages.length, created: S.created, updated: S.updated, star: S.star, trashed: 0, ids, thumb: S.thumb, ...(S.tpl ? { tpl: true } : {}), ...(S.folder ? { folder: S.folder } : {}), ...(S.room ? { room: S.room.v } : {}) };
   S.unsaved = false;
   try {
     if (thumb && S.thumbOf !== first) {
@@ -4001,7 +4105,8 @@ async function enterEditor(d) {
   closePop(); setDraw(null); if (tab === 'draw') tab = 'elements'; toolFor = null; toolSig = ''; Object.keys(drafts).forEach(k => delete drafts[k]);
   isHistoryProcessing = true;
   canvas.discardActiveObject(); canvas.remove(...canvas.getObjects());
-  Object.assign(S, { id: d.id, title: d.title || '', pages: d.pages, cur: d.cur || 0, created: d.created || Date.now(), updated: d.updated || Date.now(), star: !!d.star, tpl: !!d.tpl, folder: d.folder || null, audio: d.audio || null, thumb: d.thumb || '', thumbOf: d.thumb ? d.pages[0] : null, unsaved: false });
+  Object.assign(S, { id: d.id, title: d.title || '', pages: d.pages, cur: d.cur || 0, created: d.created || Date.now(), updated: d.updated || Date.now(), star: !!d.star, tpl: !!d.tpl, folder: d.folder || null, audio: d.audio || null, room: readRoom(d.room), thumb: d.thumb || '', thumbOf: d.thumb ? d.pages[0] : null, unsaved: false });
+  if (net.R && d.room !== net.R) netStop(); if (S.room) { if (d.room === net.R) { S.room = d.room; } shadow = flat(); rawOrder = d.room === net.R ? rawOrder : {}; }
   verT = Date.now(); if (!d.fresh) addVersion(S.id, S.pages, { thumb: S.thumb, t: S.updated });
   hist = [{ pages: S.pages, cur: S.cur }]; hi = 0; clearTimeout(soonT); soonT = 0; lastPages = null;
   view0('edit'); setHash('#edit-' + S.id); saveState = d.fresh ? '' : 'ok';
@@ -4009,6 +4114,7 @@ async function enterEditor(d) {
   renderAll();
   canvas.setDimensions({ width: stage.clientWidth, height: stage.clientHeight });
   fit(); await loadLive();
+  seeOnly(); if (S.room) netStart(S.room);
   if (d.fresh === 'save') { saveSoon(); }
   loadAssets([...S.uploads, ...S.brand.logos]).then(() => { if (S.id && (tab === 'uploads' || tab === 'brand')) renderPanel(); }).catch(() => {});
 }
@@ -4018,7 +4124,7 @@ async function leaveEditor() {
   setDraw(null); finishEdit(); commit(); clearTimeout(thumbT); clearTimeout(saveT);
   canvas.discardActiveObject();
   if (S.unsaved || (saveState && S.thumbOf !== S.pages[0])) await autosave('leave'); else await saveQ;
-  S.id = null; closePop();
+  netStop(); S.id = null; S.room = null; seeOnly(); closePop();
 }
 async function createDesign(w, ht, extra = {}) { if (!S.id && hv === 'projects' && hfolder) extra = { folder: hfolder, ...extra }; await leaveEditor(); await enterEditor({ id: uid(), pages: [blankPage(w, ht)], fresh: true, ...extra }); }
 async function openDesign(id) {
@@ -4028,7 +4134,7 @@ async function openDesign(id) {
     if (!m || !d) throw new Error('missing');
     await loadAssets(m.ids);
     const p = readProject(d);
-    await enterEditor({ ...m, pages: p.pages, cur: p.cur, audio: p.audio });
+    await enterEditor({ ...m, pages: p.pages, cur: p.cur, audio: p.audio, room: d.room });
   } catch (e) { toast(L('Desain ini tidak ditemukan di browser ini', 'This design was not found in this browser')); goHome(); }
 }
 async function useTemplate(t) { await leaveEditor(); await enterEditor({ id: uid(), title: L(...t.n), pages: await templatePages(t), fresh: 'save' }); }
@@ -4054,10 +4160,162 @@ async function loadProject(file) {
 async function copyDesign(id) {
   const m = await getKey('m:' + id), d = await getKey('d:' + id); if (!m || !d) return null;
   const n = uid(), now = Date.now();
-  await write(s => { s.put(d, 'd:' + n); s.put({ ...m, id: n, title: (m.title || L('Desain tanpa judul', 'Untitled design')) + L(' (salinan)', ' (copy)'), created: now, updated: now, star: false, trashed: 0 }, 'm:' + n); });
+  const { room: r1, ...d1 } = d, { room: r2, ...m1 } = m; await write(s => { s.put(d1, 'd:' + n); s.put({ ...m1, id: n, title: (m.title || L('Desain tanpa judul', 'Untitled design')) + L(' (salinan)', ' (copy)'), created: now, updated: now, star: false, trashed: 0 }, 'm:' + n); });
   return n;
 }
 async function patchMeta(id, patch) { const m = await getKey('m:' + id); if (m) await write(s => s.put({ ...m, ...patch }, 'm:' + id)); }
+
+
+/* ───────────────────────── 18b. Working together ─────────────────────────
+   Browsers talk to each other directly (WebRTC, encrypted). The free PeerJS service only introduces them. Whoever opens a shared design first is the meeting point;
+   when that person leaves, another editor takes over. Everybody keeps a full copy. The edit link holds code E; the view link holds V, derived from E, so a viewer cannot edit. */
+const PEER_URL = ['https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js', 'https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js'], ROOM_LINK = /^#(bareng|lihat)=([A-Za-z0-9]{24})$/, PCOL = ['#E11D48', '#2563EB', '#0E8F6E', '#C2410C', '#9333EA', '#0891B2', '#B45309', '#DB2777'];
+const net = { R: null, tok: 0, state: 'off', host: false, peer: null, up: null, conns: new Set(), who: new Map(), wants: new Map(), token: '' };
+const A62 = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789', newCode = () => [...crypto.getRandomValues(new Uint32Array(24))].map(x => A62[x % A62.length]).join(''), enc = t => new TextEncoder().encode(t);
+const hash62 = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', enc(t)))].map(x => A62[x % A62.length]).join(''), viewOf = async e => (await hash62('lihat:' + e)).slice(0, 24);
+const seal = async (key, t) => { const k = await crypto.subtle.importKey('raw', enc(key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']); return toB64(new Uint8Array(await crypto.subtle.sign('HMAC', k, enc(t)))); };
+const readRoom = r => r && typeof r.v === 'string' && /^[A-Za-z0-9]{24}$/.test(r.v) ? { v: r.v, e: r.role === 'edit' && /^[A-Za-z0-9]{24}$/.test(r.e || '') ? r.e : '', role: r.role === 'edit' && r.e ? 'edit' : 'view', owner: !!r.owner, ts: Object.fromEntries(Object.entries(r.ts || {}).filter(([k, t]) => KEY.test(k) && TSX.test(t))) } : null;
+const roomLink = (R, view) => location.origin + location.pathname + (view ? '#lihat=' + R.v : '#bareng=' + R.e);
+try { me.name = str(localStorage.getItem('racik-nama') || '', 30); } catch (e) {}
+me.color = PCOL[Math.floor(Math.random() * PCOL.length)]; const setName = n => { me.name = str(n.trim(), 30); try { localStorage.setItem('racik-nama', me.name); } catch (e) {} };
+
+/* sending */
+const post = (c, m) => { try { if (c && c.open) c.send(m); } catch (e) { console.warn('net', e); } }, live = () => [...net.conns].filter(c => c.ready);
+function tell(m, but) { if (net.host) live().forEach(c => c !== but && post(c, m)); else if (net.up && net.up.ready) post(net.up, m); }
+function emit(ops) { if (ops.length && net.R === S.room) tell({ t: 'ops', ops }); }
+function shareSoon() { if (!S.room || diffT) return; diffT = setTimeout(() => { diffT = 0; if (S.room) emit(localOps()); }, 30); }
+
+/* pictures, films and music */
+const missing = () => usedAssets().filter(id => !assets.has(id));
+function wantAssets(acc, from) { const ids = acc ? [...new Set(acc.flatMap(o => (String(o[1]).match(/asset:[a-z0-9]+/g) || []).map(x => x.slice(6)).concat(o[0] === 'A' && S.audio ? [S.audio.id] : [])))].filter(id => !assets.has(id)) : missing(); if (ids.length) from ? post(from, { t: 'need', ids }) : net.host ? live().forEach(c => post(c, { t: 'need', ids })) : tell({ t: 'need', ids }); }
+async function giveAsset(c, id) {
+  const a = assets.get(id); if (!a) { if (net.host) (net.wants.get(id) || net.wants.set(id, new Set()).get(id)).add(c); return; } if (c.gave.has(id)) return; c.gave.add(id);
+  const m = { t: 'asset', id, a: { data: a.data, w: a.w, h: a.h, name: a.name, ...(a.svg ? { svg: a.svg } : {}), ...(a.kind ? { kind: a.kind, dur: a.dur, size: a.size } : {}) } }; if (a.file) { m.type = a.file.type; m.file = await a.file.arrayBuffer(); } for (let i = 0; i < 100 && !(c.files && c.files.open); i++) await wait(100); post(c.files, m);
+}
+function takeAsset(c, m) {
+  if (!/^[a-z0-9]{1,20}$/.test(m.id) || assets.has(m.id) || !m.a || !/^data:image\//.test(m.a.data) || !S.room) return; const a = readAsset(m.a), id = m.id; if (m.file && a.kind) a.file = new Blob([m.file], { type: /^(video|audio)\/[\w.+-]+/.test(m.type) ? m.type : '' }); assets.set(id, a); c.gave.add(id);
+  (net.wants.get(id) || []).forEach(x => giveAsset(x, id)); net.wants.delete(id); S.pages.forEach(p => { if (p.objects.includes('asset:' + id)) thumbs.delete(p); }); lastPages = null; S.thumbOf = null;
+  JSON.parse(page().objects).forEach(o => { if (JSON.stringify(o).includes('asset:' + id)) pending.add(o.id); }); if (pending.size) layLive(); saveSoon(); refresh(); renderZoom();
+}
+
+/* one link between two browsers */
+async function greet(c) { c.nonce = newCode(); c.gave = new Set(); c.last = Date.now(); post(c, { t: 'hi', v: 1, n: c.nonce, id: me.id }); }
+async function proofs(R, n) { const t = n + '|' + me.id; return { e: R.e ? await seal(R.e, t) : '', v: await seal(R.v, t) }; }
+function plug(c, tok, R, opened) {
+  const done = () => { net.conns.delete(c); if (c.files) c.files.close(); if (net.up === c) net.up = null; if (net.host && c.who) { net.who.delete(c.who); roster(); } if (c.onend) c.onend(); drawPeers(); };
+  c.on('close', done); c.on('error', () => c.close()); c.drop = () => { c.ready = false; c.close(); done(); };
+  c.on('data', async m => {
+    if (tok !== net.tok || !m || typeof m !== 'object') return; c.last = Date.now();
+    if (m.t === 'hi') { if (typeof m.n !== 'string' || !okId(m.id)) return; c.who = m.id; const p = await proofs(R, m.n); return post(c, { t: 'me', p, name: me.name, color: me.color }); }
+    if (m.t === 'me') {
+      const t = c.nonce + '|' + c.who, good = async (k, x) => k && x && x === await seal(k, t), p = m.p || {}, e = await good(R.e, p.e), v = await good(R.v, p.v);
+      if (net.host ? !e && !v : R.e ? !e : !v) return c.drop(); c.role = e || (!net.host && !R.e) ? 'edit' : 'view'; c.name = str(m.name, 30); c.color = PCOL.includes(m.color) ? m.color : PCOL[0]; c.known = true;
+      if (net.host) { const used = new Set([me.color, ...[...net.who.values()].map(w => w.color)]); if (used.has(c.color)) c.color = PCOL.find(q => !used.has(q)) || c.color; c.ready = true; c.token = newCode(); net.who.set(c.who, { id: c.who, name: c.name, color: c.color, role: c.role }); post(c, { t: 'ok', token: c.token }); roster(); wantAssets(null, c); } return;
+    }
+    if (!c.known) return;
+    if (m.t === 'ok' && !net.host) { c.ready = true; const f = net.peer.connect(c.peer, { label: 'files', reliable: true, metadata: { token: m.token } }); c.files = f; f.on('data', x => x && x.t === 'asset' && takeAsset(c, x)); if (net.R === S.room) emit(localOps()); post(c, { t: 'have', ts: R.ts }); return opened && opened(); }
+    if (!c.ready) return;
+    if (m.t === 'have' && net.host && m.ts && S.room === R) { emit(localOps()); const val = k => k === 'P' || k[0] === 'z' ? rawOrder[k] || shadow.get(k) : shadow.get(k), ops = Object.entries(R.ts).filter(([k, t]) => t > (TSX.test(m.ts[k]) ? m.ts[k] : '')).map(([k, t]) => [k, val(k) === undefined ? null : val(k), t]).filter(o => o[1] !== null || 'op'.includes(o[0][0])); post(c, { t: 'ops', ops, all: true }); if (c.role === 'edit') post(c, { t: 'want', keys: Object.keys(m.ts).filter(k => KEY.test(k) && m.ts[k] > (R.ts[k] || '')) }); return; }
+    if (m.t === 'want' && !net.host && Array.isArray(m.keys) && S.room === R && R.role === 'edit') { const ops = m.keys.filter(k => R.ts[k]).map(k => [k, shadow.has(k) ? shadow.get(k) : null, R.ts[k]]); return ops.length && post(c, { t: 'ops', ops }); }
+    if (m.t === 'ops') { if (net.host && c.role !== 'edit') return; if (S.room !== R) return firstLoad(R, m.ops); const acc = applyOps(m.ops); if (acc.length && net.host) tell({ t: 'ops', ops: acc }, c); if (m.all) setNet('on'); return; }
+    if (m.t === 'need' && Array.isArray(m.ids)) return m.ids.slice(0, 400).forEach(id => /^[a-z0-9]{1,20}$/.test(id) && giveAsset(c, id));
+    if (m.t === 'who' && !net.host && Array.isArray(m.list)) { const old = net.who; net.who = new Map(m.list.slice(0, 60).filter(x => x && okId(x.id) && x.id !== me.id).map(x => [x.id, { ...old.get(x.id), id: x.id, name: str(x.name, 30), color: PCOL.includes(x.color) ? x.color : PCOL[0], role: x.role === 'view' ? 'view' : 'edit' }])); return drawPeers(); }
+    if (m.t === 'name') { c.name = str(m.name, 30); const w = net.who.get(c.who); if (net.host && w) { w.name = c.name; roster(); } return; }
+    if (m.t === 'at' || m.t === 'mv') { const f = net.host ? c.who : m.f; if (m.t === 'mv') { if (net.host && c.role !== 'edit') return; ghost(m); } else seeAt(f, m); if (net.host) tell({ ...m, f }, c); }
+  });
+  c.on('open', () => greet(c)); if (c.open) greet(c);
+}
+function roster() { if (!net.host) return; live().forEach(c => post(c, { t: 'who', list: [{ id: me.id, name: me.name, color: me.color, role: 'edit' }, ...[...net.who.values()].filter(x => x.id !== c.who).map(({ id, name, color, role }) => ({ id, name, color, role }))] })); drawPeers(); }
+
+/* finding each other */
+const newPeer = id => { const o = window.UTAKATIK_PEER || {}; return id ? new Peer(id, o) : new Peer(o); };
+const asGuest = (rid, R, tok) => new Promise(res => {
+  const p = net.peer = newPeer(), end = r => { clearTimeout(t); if (r !== 'open') p.destroy(); res(r); }, t = setTimeout(() => end('fail'), 16000); net.host = false;
+  p.on('open', () => { const c = p.connect(rid, { label: 'live', reliable: true }); net.up = c; plug(c, tok, R, () => end('open')); }); p.on('error', e => e.type === 'peer-unavailable' ? end('none') : ['network', 'server-error', 'socket-error', 'socket-closed', 'browser-incompatible'].includes(e.type) && !(net.up && net.up.ready) && end('fail'));
+});
+const asHost = (rid, R, tok) => new Promise(res => {
+  const p = net.peer = newPeer(rid); let up = false; const lost = new Promise(ok => { p.lost = ok; }), t = setTimeout(() => { p.destroy(); res(null); }, 16000);
+  p.on('open', () => { clearTimeout(t); up = true; net.host = true; res({ lost }); }); p.on('close', () => p.lost()); p.on('disconnected', () => { if (!p.destroyed && tok === net.tok) setTimeout(() => { if (!p.destroyed && p.disconnected) try { p.reconnect(); } catch (e) {} }, 2500); });
+  p.on('error', e => { if (e.type === 'unavailable-id') { clearTimeout(t); p.destroy(); up ? p.lost() : res(null); } else if (!up && e.type !== 'peer-unavailable') { clearTimeout(t); p.destroy(); res(null); } });
+  p.on('connection', c => { if (c.label === 'files') { const l = live().find(x => x.token && c.metadata && x.token === c.metadata.token && x.peer === c.peer); if (!l) return c.close(); l.files = c; c.on('data', x => x && x.t === 'asset' && l.role === 'edit' && takeAsset(l, x)); return; } if (net.conns.size > 30) return c.close(); net.conns.add(c); plug(c, tok, R); });
+});
+async function netStart(R) {
+  if (hosted || !R || net.R === R) return; netStop(); const tok = ++net.tok; net.R = R; setNet('connecting');
+  for (let n = 0; tok === net.tok; n++) {
+    try {
+      for (const u of PEER_URL) if (!window.Peer) await loadLib(() => window.Peer, u).catch(() => {}); if (!window.Peer) throw new Error('offline'); const rid = 'utakatik-' + (await hash62('ruang:' + R.v)).slice(0, 30); if (tok !== net.tok) return;
+      const g = await asGuest(rid, R, tok); if (tok !== net.tok) return;
+      if (g === 'open') { n = 0; const c = net.up; if (c) await new Promise(ok => { c.onend = ok; if (!c.open) ok(); }); if (tok !== net.tok) return; net.who.clear(); drawPeers(); setNet('connecting'); net.peer.destroy(); await wait(200 + Math.random() * 1200); continue; }
+      if (g === 'none' && R.role === 'edit' && S.room === R) { const q = await asHost(rid, R, tok); if (tok !== net.tok) return; if (q) { n = 0; setNet('on'); await q.lost; if (tok !== net.tok) return; net.host = false; net.conns.forEach(c => c.drop()); net.who.clear(); drawPeers(); setNet('connecting'); } }
+      else setNet(g === 'none' ? 'alone' : 'offline');
+    } catch (e) { console.warn('net', e); setNet('offline'); }
+    await wait(Math.min(12000, 1200 + n * 1500) + Math.random() * 1500);
+  }
+}
+function netStop() { net.tok++; net.R = null; net.conns.forEach(c => c.drop()); net.conns.clear(); if (net.up) net.up.close(); net.up = null; if (net.peer) net.peer.destroy(); net.peer = null; net.host = false; net.who.clear(); net.wants.clear(); ghosts.clear(); pending.clear(); clearTimeout(diffT); diffT = 0; net.state = 'off'; drawPeers(); }
+addEventListener('pagehide', () => { if (net.peer) net.peer.destroy(); });
+setInterval(() => {
+  if (!net.R) return; const now = Date.now(); [...net.conns, ...(net.up ? [net.up] : [])].forEach(c => { if (c.ready) post(c, { t: 'p' }); if (c.last && now - c.last > 25000) c.drop(); });
+  ghosts.forEach((t, id) => { if (now - t > 2500) { ghosts.delete(id); pending.add(id); } }); if (pending.size) layLive(); if (net.state === 'on' && ++net.beat % 5 === 0 && missing().length) wantAssets(null);
+}, 3000); net.beat = 0;
+
+/* cursors, selections and moves of the others */
+let atT = 0, atLast = null, mvT = 0;
+function sendAt(x, y) { if (!S.room || !(net.host ? net.conns.size : net.up)) return; atLast = { t: 'at', p: page().id, x: x == null ? null : round(x, 1), y: y == null ? null : round(y, 1), s: selIds().filter(Boolean).slice(0, 40) }; if (!atT) atT = setTimeout(() => { atT = 0; tell(atLast); }, 55); }
+canvas.on('mouse:move', ({ e, pointer }) => { if (S.room) { const q = canvas.getPointer(e); sendAt(q.x, q.y); } }); canvas.on('mouse:out', o => { if (S.room && !o.target) sendAt(null, null); });
+['selection:created', 'selection:updated', 'selection:cleared'].forEach(n => canvas.on(n, () => S.room && sendAt(atLast && atLast.x, atLast && atLast.y)));
+['object:moving', 'object:scaling', 'object:rotating'].forEach(n => canvas.on(n, ({ target: o }) => { if (!S.room || o.type === 'activeSelection' || Date.now() - mvT < 55) return; mvT = Date.now(); tell({ t: 'mv', p: page().id, o: o.id, d: [o.left, o.top, o.scaleX, o.scaleY, o.angle].map(v => round(v, 3)) }); }));
+canvas.on('object:modified', ({ target }) => ghosts.delete(target.id));
+function ghost(m) { if (m.p !== page().id || !Array.isArray(m.d) || !m.d.every(Number.isFinite) || isHistoryProcessing || !S.room) return; const o = canvas.getObjects().find(x => x.id === m.o); if (!o || o.group || busyObj(o)) return; ghosts.set(o.id, Date.now()); liveBase = ''; const [left, top, scaleX, scaleY, angle] = m.d; o.set({ left, top, scaleX, scaleY, angle }); o.setCoords(); if (o.mask) syncMask(o); canvas.requestRenderAll(); }
+function seeAt(id, m) { const w = net.who.get(id); if (!w) return; const moved = w.p !== m.p; Object.assign(w, { p: okId(m.p) ? m.p : null, x: Number.isFinite(m.x) ? m.x : null, y: Number.isFinite(m.y) ? m.y : null, s: Array.isArray(m.s) ? m.s.filter(okId).slice(0, 40) : [], seen: Date.now() }); placeCurs(); canvas.requestRenderAll(); if (moved) drawPeers(); }
+const curs = h('div', { id: 'curs', 'aria-hidden': 'true' }); stage.append(curs);
+function placeCurs() {
+  const v = canvas.viewportTransform, P = S.id && S.room ? page().id : null, have = new Set();
+  net.who.forEach(w => { if (!P || w.p !== P || w.x == null) return; have.add(w.id); let el = curs.querySelector(`[data-w="${w.id}"]`); if (!el) { el = h('div', { 'data-w': w.id }); el.innerHTML = '<svg width="18" height="20" viewBox="0 0 18 20"><path d="M2 1.5 16 10l-6.4 1.6L6.3 18z" fill="currentColor" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>'; el.append(h('span', {}, '')); curs.append(el); } el.style.color = w.color; el.lastChild.style.background = w.color; el.lastChild.textContent = w.name || L('Tamu', 'Guest'); el.style.transform = `translate(${v[0] * w.x + v[4]}px,${v[3] * w.y + v[5]}px)`; });
+  [...curs.children].forEach(el => { if (!have.has(el.dataset.w)) el.remove(); });
+}
+canvas.on('after:render', ({ ctx }) => {
+  if (!S.room || shooting || !S.id) return; if (curs.childElementCount) placeCurs(); const P = page().id, v = canvas.viewportTransform, all = canvas.getObjects();
+  net.who.forEach(w => { if (w.p !== P || !w.s || !w.s.length) return; ctx.save(); ctx.transform(...v); ctx.strokeStyle = w.color; ctx.lineWidth = 2 / v[0]; all.forEach(o => { if (!w.s.includes(o.id)) return; const c = o.group ? null : o.getCoords(true); if (!c) return; ctx.beginPath(); c.forEach((q, i) => i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)); ctx.closePath(); ctx.stroke(); }); ctx.restore(); });
+});
+const initials = n => (n || L('Tamu', 'Guest')).split(/\s+/).slice(0, 2).map(x => [...x][0] || '').join('').toUpperCase();
+function setNet(s) { const was = net.state; net.state = s; if (s === 'on' && was !== 'on' && S.room) wantAssets(null); drawPeers(); if (joinDlg && s !== 'connecting') joinDlg.say(s); }
+function drawPeers() {
+  const el = $('peers'); placeCurs(); if (!el) return; const l = [...net.who.values()], go = w => { const i = S.pages.findIndex(p => p.id === w.p); if (i >= 0) goPage(i); };
+  el.replaceChildren(...l.slice(0, 4).map(w => { const i = S.pages.findIndex(p => p.id === w.p); return h('button.av', { type: 'button', style: { background: w.color }, title: (w.name || L('Tamu', 'Guest')) + (w.role === 'view' ? L(', hanya melihat', ', viewing') : '') + (i >= 0 ? L(`, halaman ${i + 1}`, `, page ${i + 1}`) : ''), onclick: () => go(w) }, initials(w.name)); }), ...(l.length > 4 ? [h('span.av', { style: { background: '#5B6472' } }, '+' + (l.length - 4))] : []));
+  const b = $('share'); if (b) { b.classList.toggle('on', !!S.room); b.dataset.net = S.room ? net.state : ''; } if (shareDlg) shareDlg.draw();
+}
+
+/* the share window */
+let shareDlg = null, joinDlg = null;
+const NET_TEXT = () => ({ connecting: L('Menyambungkan…', 'Connecting…'), on: net.who.size ? L(`Tersambung dengan ${net.who.size} orang`, `Connected with ${net.who.size} ${net.who.size === 1 ? 'person' : 'people'}`) : L('Siap. Belum ada orang lain di sini.', 'Ready. Nobody else is here yet.'), alone: L('Menunggu orang yang punya akses edit membuka desain ini', 'Waiting for an editor to open this design'), offline: L('Belum tersambung. Dicoba lagi otomatis.', 'Not connected yet. Trying again by itself.'), off: '' })[net.state];
+function startRoom(e, v) { S.pages = S.pages.map(tidyIds); hist = [{ pages: S.pages, cur: S.cur }]; hi = 0; S.room = { e, v, role: 'edit', owner: true, ts: {} }; shadow = new Map(); rawOrder = {}; localOps(); saveSoon(); return loadLive(); }
+async function shareDialog() {
+  finishEdit(); commit(); const nm = h('input.fld', { id: 'myname', value: me.name, maxlength: 30, placeholder: L('Misalnya Nasih', 'Such as Ann'), 'aria-label': L('Namamu', 'Your name'), onchange: () => { setName(nm.value); net.host ? roster() : tell({ t: 'name', name: me.name }); } }), body = h('div');
+  const link = (view, t, s) => { const url = roomLink(S.room, view), box = h('input.fld', { readOnly: true, value: url, id: view ? 'lview' : 'ledit', 'aria-label': t, onclick: e => e.target.select() }); return h('div.lnk', {}, h('b', {}, t), h('small', {}, s), h('div', {}, box, h('button.ghost', { type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(url); } catch (e) { box.select(); document.execCommand('copy'); } toast(L('Tautan disalin', 'Link copied')); } }, ic('Copy'), L('Salin', 'Copy')))); };
+  let sig = ''; const draw = () => {
+    const R = S.room, s = R ? R.role + R.v : 'none'; if (s !== sig) { sig = s; body.replaceChildren(...(!R ? [h('p', { style: { margin: '0 0 14px' } }, L('Orang yang membuka tautannya bisa mengedit desain ini bersamaan denganmu, tanpa perlu akun.', 'Anyone who opens the link can edit this design together with you. No account needed.')), h('button.primary', { type: 'button', id: 'mkroom', style: { width: '100%' }, onclick: async () => { setName(nm.value); const e = newCode(); await startRoom(e, await viewOf(e)); netStart(S.room); drawPeers(); } }, ic('Link'), L('Buat tautan', 'Create a link'))]
+      : [...(R.role === 'edit' ? [link(false, L('Bisa mengedit', 'Can edit'), L('Untuk teman kerja', 'For people you work with'))] : []), link(true, L('Hanya melihat', 'Can only view'), L('Untuk yang perlu memeriksa saja', 'For people who only need to check')), h('div.nst', { id: 'nst' }), h('div', { id: 'ppl' }), h('p.note', {}, L('Setidaknya satu orang yang bisa mengedit perlu membuka desain ini supaya yang lain bisa masuk. Foto, video, dan isi desain dikirim langsung antarbrowser.', 'At least one editor must have this design open for others to join. Pictures, films and the design itself go straight from browser to browser.')), h('button.link2', { type: 'button', id: 'unshare', onclick: () => confirmBox(L('Berhenti berbagi?', 'Stop sharing?'), L('Desain ini tetap ada di perangkatmu, tetapi perubahanmu tidak lagi terkirim. Orang yang sudah pernah membukanya tetap punya salinannya.', 'The design stays on your device, but your changes are no longer sent. People who opened it keep their copy.'), L('Berhenti berbagi', 'Stop sharing'), () => { netStop(); S.room = null; seeOnly(); saveSoon(); sig = ''; draw(); drawPeers(); renderAll(); }) }, ic('Unlink'), L('Berhenti berbagi', 'Stop sharing'))])); }
+    if (R) { const n = body.querySelector('#nst'); if (n) { n.dataset.net = net.state; n.textContent = NET_TEXT(); } const p = body.querySelector('#ppl'); if (p) p.replaceChildren(...[...net.who.values()].map(w => h('div.prs', {}, h('span.av', { style: { background: w.color } }, initials(w.name)), h('span', {}, w.name || L('Tamu', 'Guest')), h('small', {}, w.role === 'view' ? L('hanya melihat', 'viewing') : L('bisa mengedit', 'can edit'))))); }
+  };
+  const d = modal(d => [h('div.dlg', {}, h('h2', {}, L('Kerja bareng', 'Work together')), h('label', { style: { display: 'block', margin: '12px 0 16px', fontWeight: 600, fontSize: '14px' } }, L('Namamu', 'Your name'), nm), body), closeX(d)], 500); shareDlg = { draw }; d.addEventListener('close', () => { if (nm.value.trim() !== me.name) nm.onchange(); shareDlg = null; }); draw();
+}
+function seeOnly() { const v = seeing(); document.body.classList.toggle('seeing', v); canvas.skipTargetFind = v; canvas.selection = !v && !drawing; if (v) canvas.discardActiveObject(); const t = $('title'); if (t) t.readOnly = v; }
+
+/* opening a link */
+async function openRoomLink(hash) {
+  const m = ROOM_LINK.exec(hash); if (!m) return false; history.replaceState(null, '', location.pathname + location.search + '#beranda'); if (hosted) return true;
+  const e = m[1] === 'bareng' ? m[2] : '', v = e ? await viewOf(e) : m[2], l = await readAll('m:'), old = l.find(x => x.room === v && !x.trashed); await leaveEditor(); await goHome();
+  if (old) { if (e) { const d = await getKey('d:' + old.id), r = readRoom(d && d.room); if (r && r.role !== 'edit') await write(s => s.put({ ...d, room: { ...r, e, role: 'edit' } }, 'd:' + old.id)); } await openDesign(old.id); return true; }
+  const R = { e, v, role: e ? 'edit' : 'view', ts: {} }, nm = h('input.fld', { id: 'joinname', value: me.name, maxlength: 30, placeholder: L('Misalnya Nasih', 'Such as Ann'), 'aria-label': L('Namamu', 'Your name') }), st = h('p.nst', { style: { display: 'none' } }), go = h('button.primary', { type: 'submit', id: 'joinok', style: { width: '100%', marginTop: '14px' } }, L('Gabung', 'Join'));
+  const d = modal(d => [h('form.dlg', { onsubmit: ev => { ev.preventDefault(); setName(nm.value); nm.disabled = go.disabled = true; st.style.display = ''; joinDlg.say('connecting'); netStart(R); } }, h('h2', {}, e ? L('Gabung mengedit desain', 'Join this design') : L('Lihat desain ini', 'View this design')), h('p', {}, L('Tulis namamu supaya yang lain tahu siapa yang bergabung.', 'Write your name so the others know who joined.')), nm, st, go), closeX(d)], 420);
+  joinDlg = { d, say: s => { st.dataset.net = s; st.textContent = { connecting: L('Menyambungkan…', 'Connecting…'), alone: L('Belum ada yang membuka desain ini. Minta pemiliknya membukanya, nanti tersambung sendiri.', 'Nobody has this design open. Ask the owner to open it; this page then connects by itself.'), offline: L('Belum bisa tersambung. Dicoba lagi otomatis. Jaringan kantor kadang memblokir sambungan seperti ini.', 'Could not connect. Trying again by itself. Office networks sometimes block this kind of connection.') }[s] || ''; } }; d.addEventListener('close', () => { joinDlg = null; if (!S.room) netStop(); }); return true;
+}
+/** The first full copy of a design that was not on this device yet. */
+async function firstLoad(R, ops) {
+  if (R.busy) return; R.busy = true; const acc = newer(R, ops); if (!acc.some(o => o[0][0] === 'p' && o[1])) { R.busy = false; return; } rawOrder = {}; stamp(R, acc); const fresh = new Set(acc.filter(([k, v]) => k[0] === 'p' && v).map(o => o[0].slice(2))), pages = overlay(acc, fresh)([]), val = k => { const o = acc.find(x => x[0] === k); return o ? JSON.parse(o[1]) : null; };
+  delete R.busy; await enterEditor({ id: uid(), title: val('T') || '', audio: val('A'), pages, room: R, fresh: 'save' }); setNet('on'); if (joinDlg) joinDlg.d.close(); wantAssets(null); toast(R.role === 'edit' ? L('Kamu sudah bergabung', 'You have joined') : L('Kamu melihat desain ini langsung', 'You are viewing this design live'));
+}
 
 /* ───────────────────────── 19. Home: search, sizes, designs, templates ───────────────────────── */
 const SIZES = [
@@ -4085,7 +4343,7 @@ async function applyRoute(x) {
   if (m) return openDesign(m[1]);
   return goHome(x === '#proyek' ? 'projects' : x === '#template' ? 'templates' : 'home');
 }
-addEventListener('hashchange', async () => { if (await openFontLink(location.hash)) return applyRoute('#beranda'); applyRoute(location.hash); });
+addEventListener('hashchange', async () => { if (ROOM_LINK.test(location.hash)) return openRoomLink(location.hash); if (await openFontLink(location.hash)) return applyRoute('#beranda'); applyRoute(location.hash); });
 
 function createMenu() {
   const W = h('input.fld', { type: 'number', min: 40, max: 6000, value: 1080, 'aria-label': L('Lebar', 'Width'), id: 'nw' }), H = h('input.fld', { type: 'number', min: 40, max: 6000, value: 1080, 'aria-label': L('Tinggi', 'Height'), id: 'nh' });
@@ -4207,7 +4465,7 @@ function card(m) {
   return h('article.card', { 'data-id': m.id, draggable: !m.trashed && !m.tpl && hv === 'projects', ondragstart: e => { dragCard = m.id; e.dataTransfer.setData('text/plain', 'design'); e.dataTransfer.effectAllowed = 'move'; }, ondragend: () => { dragCard = null; } },
     h('button.face', { type: 'button', 'aria-label': m.tpl ? L('Pakai template ', 'Use template ') + name : name, onclick: open }, img, m.tpl && h('span.tplt', {}, 'Template')),
     h('div.ac', { class: m.star && !m.trashed ? 'show' : '' }, !m.trashed && h('button.star', { type: 'button', class: m.star ? 'on' : '', title: m.star ? L('Hapus bintang', 'Remove star') : L('Beri bintang', 'Star'), 'aria-label': m.star ? L('Hapus bintang', 'Remove star') : L('Beri bintang', 'Star'), onclick: async () => { await patchMeta(m.id, { star: !m.star }); refreshHome(); } }, ic('Star')), more),
-    h('div.ti', { title: name }, name), h('div.mt', {}, `${sizeName(m.w, m.h)}${m.n > 1 ? L(`, ${m.n} halaman`, `, ${m.n} pages`) : ''} · ${!hfolder && folderName(m.folder) ? folderName(m.folder) + ' · ' : ''}${ago(m.updated)}`));
+    h('div.ti', { title: name }, name), h('div.mt', {}, `${sizeName(m.w, m.h)}${m.n > 1 ? L(`, ${m.n} halaman`, `, ${m.n} pages`) : ''} · ${m.room ? L('Bersama', 'Shared') + ' · ' : ''}${!hfolder && folderName(m.folder) ? folderName(m.folder) + ' · ' : ''}${ago(m.updated)}`));
 }
 async function makeThumb(m) { try { const d = await getKey('d:' + m.id); await loadAssets(m.ids); const t = await cardThumb(d.pages[0]); await patchMeta(m.id, { thumb: t }); return t; } catch (e) { return ''; } }
 function cardMenu(m) {
@@ -4307,7 +4565,7 @@ picker('projFile', '.json,application/json', false, f => loadProject(f[0]));
 const point = e => { const r = canvas.upperCanvasEl.getBoundingClientRect(), v = canvas.viewportTransform; return { x: (e.clientX - r.left - v[4]) / v[0], y: (e.clientY - r.top - v[5]) / v[0] }; };
 stage.addEventListener('dragover', e => { if (dragPg >= 0 || layerDrag || crop) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; stage.classList.add('over'); });
 stage.addEventListener('dragleave', e => { if (!stage.contains(e.relatedTarget)) stage.classList.remove('over'); });
-stage.addEventListener('drop', e => { e.preventDefault(); stage.classList.remove('over'); if (dragFn) { dragFn(point(e)); dragFn = null; } else if (e.dataTransfer.files.length) uploadFiles(e.dataTransfer.files, true, point(e)); });
+stage.addEventListener('drop', e => { e.preventDefault(); stage.classList.remove('over'); if (seeing()) return; if (dragFn) { dragFn(point(e)); dragFn = null; } else if (e.dataTransfer.files.length) uploadFiles(e.dataTransfer.files, true, point(e)); });
 ['dragover', 'drop'].forEach(n => addEventListener(n, e => e.preventDefault()));   // a stray drop must not leave the page
 
 const typing = t => t && (t.isContentEditable || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || (t.tagName === 'INPUT' && !['range', 'checkbox', 'color', 'file'].includes(t.type)));
@@ -4317,7 +4575,7 @@ document.addEventListener('keydown', e => {
   if (!S.id || document.querySelector('dialog[open]')) return;      // shortcuts belong to the editor
   const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
   if (mod && k === 's') { e.preventDefault(); saveProject(); return; }
-  if (typing(e.target) || isEditing()) return;
+  if (typing(e.target) || isEditing() || seeing()) return;
   const run = fn => { e.preventDefault(); fn(); };
   if (crop) { if (k === 'enter') run(() => endCrop(true)); else if (k === 'escape') run(() => endCrop(false)); else if (e.code === 'Space' && e.target.tagName !== 'BUTTON') run(() => setSpace(true)); return; }
   if (painting && k === 'escape') return run(() => setPainting(false));
@@ -4344,7 +4602,7 @@ document.addEventListener('keydown', e => {
 document.addEventListener('keyup', e => { if (e.code === 'Space') setSpace(false); });
 document.addEventListener('copy', e => { if (typing(e.target) || isEditing() || !sel().length) return; e.clipboardData.setData('text/plain', ' '); e.preventDefault(); });
 document.addEventListener('paste', e => {
-  if (!S.id || crop || typing(e.target) || isEditing()) return;
+  if (!S.id || crop || seeing() || typing(e.target) || isEditing()) return;
   const f = [...(e.clipboardData ? e.clipboardData.files : [])].filter(x => x.type.startsWith('image/'));
   if (f.length) { clearTimeout(pasteT); e.preventDefault(); uploadFiles(f, true); }
 });
@@ -4357,9 +4615,9 @@ document.addEventListener('click', e => { const b = document.activeElement; if (
   await ensureFont('Space Grotesk', 700);
   await openStorage();
   const linked = await openFontLink(location.hash);
-  await applyRoute(location.hash || '#beranda');
+  if (!await openRoomLink(location.hash)) await applyRoute(location.hash || '#beranda');
   $('boot').classList.add('done'); if (!linked) refreshFonts();
-  window.racik = { canvas, readPptx, openPdf, pdfPage, assets, playing: () => play, fontGuess, FONTS, FONT_INFO, FONT_TAGS, fontMeta, weightsOf, knownFont, lookMap, fullLook, LOOKS, readXlsx, sheetNumber, restyle, usedColors, gradOf, makeGrad, toBg, MESH, GRAD_LIB, adaptPage, parseTable, addVersion, getKey, write, parseNum, svgBlob, fitScale, sheets, drawing: () => drawing, icons, iconD, findIcons, addIcon, cropState: () => crop, TEMPLATES, templatePages, openDesign, state: S, renderPage, page, history: () => ({ index: hi, length: hist.length }) };
+  window.racik = { canvas, net, me, flat, commit, readPptx, openPdf, pdfPage, assets, playing: () => play, fontGuess, FONTS, FONT_INFO, FONT_TAGS, fontMeta, weightsOf, knownFont, lookMap, fullLook, LOOKS, readXlsx, sheetNumber, restyle, usedColors, gradOf, makeGrad, toBg, MESH, GRAD_LIB, adaptPage, parseTable, addVersion, getKey, write, parseNum, svgBlob, fitScale, sheets, drawing: () => drawing, icons, iconD, findIcons, addIcon, cropState: () => crop, TEMPLATES, templatePages, openDesign, state: S, renderPage, page, history: () => ({ index: hi, length: hist.length }) };
 })();
 })();
 </script>
