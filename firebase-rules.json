@@ -1,0 +1,67 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "rooms": {
+      "$r": {
+        ".write": "auth != null && data.exists() && !newData.exists() && data.child('ed').child(auth.uid).val() === data.child('key').val()",
+        ".validate": "$r.length === 30",
+        "key": { ".write": "auth != null && !data.exists() && newData.isString() && newData.val().length === 32" },
+        "made": { ".read": "auth != null", ".write": "auth != null && !data.exists() && newData.val() === now && newData.parent().child('key').exists()" },
+        "ed": { "$u": { ".write": "auth != null && auth.uid === $u && newData.isString() && newData.val() === newData.parent().parent().child('key').val()" } },
+        "ops": {
+          ".read": "auth != null",
+          ".indexOn": ["s"],
+          "$k": {
+            ".write": "auth != null && newData.exists() && root.child('rooms').child($r).child('made').exists() && (root.child('rooms').child($r).child('ed').child(auth.uid).val() === root.child('rooms').child($r).child('key').val() || ($k.beginsWith('k:') && !data.exists() && newData.child('v').isString() && newData.child('v').val().length < 20000))",
+            ".validate": "$k.length < 90 && newData.hasChildren(['t', 's']) && (!data.exists() || newData.child('t').val() >= data.child('t').val())",
+            "t": { ".validate": "newData.isString() && newData.val().matches(/^[0-9a-z]{9}[.][a-z0-9]{4,12}$/)" },
+            "s": { ".validate": "newData.val() === now" },
+            "v": { ".validate": "newData.isString() && newData.val().length < 9000000" },
+            "$x": { ".validate": false }
+          }
+        },
+        "files": {
+          ".read": "auth != null",
+          "$f": {
+            ".write": "auth != null && (!data.exists() || !newData.exists()) && root.child('rooms').child($r).child('key').exists() && root.child('rooms').child($r).child('ed').child(auth.uid).val() === root.child('rooms').child($r).child('key').val()",
+            ".validate": "$f.length < 30 && newData.hasChildren(['n', 'p', 's'])",
+            "n": { ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() < 60" },
+            "p": { ".validate": "newData.isString() && newData.val().length < 20" },
+            "s": { ".validate": "newData.val() === now" },
+            "$x": { ".validate": false }
+          }
+        },
+        "parts": {
+          "$f": {
+            ".read": "auth != null",
+            ".write": "auth != null && !newData.exists() && root.child('rooms').child($r).child('key').exists() && root.child('rooms').child($r).child('ed').child(auth.uid).val() === root.child('rooms').child($r).child('key').val()",
+            "$n": {
+              ".write": "auth != null && root.child('rooms').child($r).child('key').exists() && root.child('rooms').child($r).child('ed').child(auth.uid).val() === root.child('rooms').child($r).child('key').val()",
+              ".validate": "$f.length < 50 && $n.length < 5 && newData.isString() && newData.val().length < 1100000"
+            }
+          }
+        },
+        "who": {
+          ".read": "auth != null",
+          "$w": {
+            ".write": "auth != null && root.child('rooms').child($r).child('made').exists() && (!data.exists() || data.child('u').val() === auth.uid) && (!newData.exists() || newData.child('u').val() === auth.uid)",
+            ".validate": "$w.length < 20 && newData.hasChildren(['u'])",
+            "u": { ".validate": "newData.isString()" },
+            "i": { ".validate": "newData.isString() && newData.val().length < 1000" },
+            "a": { ".validate": "newData.isString() && newData.val().length < 4000" },
+            "$x": { ".validate": false }
+          }
+        },
+        "mv": {
+          ".read": "auth != null",
+          "$w": {
+            ".write": "auth != null && root.child('rooms').child($r).child('key').exists() && root.child('rooms').child($r).child('ed').child(auth.uid).val() === root.child('rooms').child($r).child('key').val()",
+            ".validate": "$w.length < 20 && newData.isString() && newData.val().length < 1000"
+          }
+        },
+        "$x": { ".validate": false }
+      }
+    }
+  }
+}

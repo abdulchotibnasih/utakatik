@@ -28,7 +28,13 @@ Isi file terenkripsi. Hanya pemegang tautan yang bisa memakai fontnya, jadi jang
 
 ## Kerja bareng
 
-Buka desain, pilih **Bagikan**, lalu **Buat tautan**. Ada tautan untuk mengedit dan tautan untuk melihat saja. Browser saling terhubung langsung (WebRTC). Layanan gratis PeerJS hanya mempertemukan mereka. Setidaknya satu orang yang bisa mengedit perlu membuka desainnya. Kalau jaringan memblokir sambungan, pakai **Kirim lewat file**.
+Buka desain, pilih **Bagikan**, lalu **Buat tautan**. Ada tautan untuk mengedit dan tautan untuk melihat saja. Tautannya bisa dibuka kapan saja, juga saat pemiliknya sedang tidak membuka desainnya.
+
+Desain yang dibagikan disimpan di Firebase Realtime Database (Singapura, paket gratis) dalam keadaan terenkripsi. Kuncinya ada di dalam tautan, jadi yang tersimpan di Firebase tidak bisa dibaca tanpa tautan itu. **Berhenti berbagi** atau menghapus desain secara permanen juga menghapus salinannya di Firebase.
+
+Aturan keamanan database ada di `firebase-rules.json`. Kode `apiKey` di `index.html` memang bersifat publik: yang melindungi data adalah aturan itu dan enkripsinya.
+
+Batas: file di atas 25 MB tidak ikut terkirim, pakai **Kirim lewat file**. Paket gratis Firebase membatasi jumlah orang yang tersambung bersamaan, ruang simpan, dan unduhan per bulan. Pemakaiannya terlihat di Firebase Console, bagian Usage.
 
 ## Backup
 
@@ -40,7 +46,7 @@ Ganti `index.html` dengan versi baru. Desain yang tersimpan di alamat yang sama 
 
 ## Privasi
 
-Desain, foto, dan dokumen diproses di browser dan tidak dikirim ke server mana pun. Kalau kamu membagikan desain, isinya dikirim langsung ke browser orang yang membuka tautanmu. Font dan pustaka di bawah diambil dari internet, jadi aplikasi butuh koneksi. Repositori publik memperlihatkan kode aplikasi, bukan desainmu.
+Desain, foto, dan dokumen diproses di browser dan tidak dikirim ke server mana pun. Kalau kamu membagikan desain, salinan terenkripsinya disimpan di Firebase supaya orang yang punya tautanmu bisa membukanya. Font dan pustaka di bawah diambil dari internet, jadi aplikasi butuh koneksi. Repositori publik memperlihatkan kode aplikasi, bukan desainmu.
 
 ## Isi
 
@@ -48,10 +54,11 @@ Desain, foto, dan dokumen diproses di browser dan tidak dikirim ke server mana p
 | --- | --- |
 | `index.html` | Seluruh aplikasi |
 | `font-pribadi.txt` | Font sendiri, terenkripsi |
+| `firebase-rules.json` | Aturan keamanan database untuk kerja bareng |
 | `sw.js`, `manifest.webmanifest`, `ikon-*.png` | Agar bisa dipasang seperti aplikasi dan dibuka tanpa internet |
 
 Model penghapus latar foto (sekitar 16 MB) diambil dari jsDelivr saat pertama dipakai, diperiksa keasliannya, lalu disimpan di browser. Kalau ingin menyimpannya sendiri, tambahkan `hapus-latar/u2netp.txt` dan `hapus-latar/ort.wasm` ke repositori.
 
 ## Komponen pihak ketiga
 
-Fabric.js (MIT), Tailwind CSS (MIT), Lucide (ISC), jsPDF (MIT), PptxGenJS (MIT), qrcode-generator (MIT), PDF.js (Apache-2.0), heic2any (MIT), ONNX Runtime Web (MIT), PeerJS (MIT), U²-Net (Apache-2.0), Google Fonts (sebagian besar SIL OFL).
+Fabric.js (MIT), Tailwind CSS (MIT), Lucide (ISC), jsPDF (MIT), PptxGenJS (MIT), qrcode-generator (MIT), PDF.js (Apache-2.0), heic2any (MIT), ONNX Runtime Web (MIT), Firebase JS SDK (Apache-2.0), U²-Net (Apache-2.0), Google Fonts (sebagian besar SIL OFL).

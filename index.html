@@ -317,7 +317,7 @@ textarea.fld{height:auto;padding:8px 9px;resize:vertical;min-height:64px;display
 .fmt button.wide{grid-column:1/-1;display:flex;justify-content:center;gap:8px;align-items:baseline}.fmt button.wide small{display:inline}
 #peers{display:flex;flex:none}#peers .av+.av{margin-left:-7px}.av{width:30px;height:30px;border-radius:50%;color:#fff;font:700 11.5px Inter,sans-serif;display:inline-grid;place-items:center;border:2px solid #fff;flex:none}
 #share{position:relative;border:1px solid var(--line)}#share.on{border-color:#7D2AE8;color:#6A1FD0}#share.on::after{content:'';position:absolute;right:-3px;top:-3px;width:10px;height:10px;border-radius:50%;border:2px solid #fff;background:#D97706}#share[data-net=on]::after{background:#16A34A}
-#curs{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:3}#curs>div{position:absolute;left:0;top:0;transition:transform .07s linear}#curs svg{display:block}#curs span{position:absolute;left:14px;top:16px;color:#fff;font:600 11.5px Inter,sans-serif;padding:3px 7px;border-radius:7px;white-space:nowrap}
+#curs{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:3}#curs>div{position:absolute;left:0;top:0;transition:transform .11s linear}#curs svg{display:block}#curs span{position:absolute;left:14px;top:16px;color:#fff;font:600 11.5px Inter,sans-serif;padding:3px 7px;border-radius:7px;white-space:nowrap}
 .lnk{margin:0 0 14px}.lnk b{font-size:14px}.lnk small{display:block;color:var(--muted);font-size:13px;margin:0 0 6px}.lnk>div{display:flex;gap:8px}.lnk>div .fld{flex:1;min-width:0}.lnk>div .ghost{width:auto;margin:0;flex:none}
 .nst{font-size:13.5px;padding:9px 12px;border-radius:9px;background:#FEF3E2;color:#8A4B08;margin:12px 0}.nst[data-net=on]{background:#E7F6EC;color:#12663A}.prs{display:flex;align-items:center;gap:9px;padding:4px 0;font-size:14px}.prs small{color:var(--muted);margin-left:auto;font-size:12.5px}
 .seeing #rail,.seeing #panel,.seeing #resize,.seeing #undo,.seeing #redo,.seeing #pages .ops,.seeing #pages .pgadd,.seeing #addpage{display:none!important}.seeonly{display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:600;color:var(--muted)}
@@ -943,9 +943,9 @@ function flat() { const m = new Map([['P', JSON.stringify(S.pages.map(p => p.id)
 function tidyIds(p) { const l = JSON.parse(p.objects), seen = new Set(); let hit = false; l.forEach(o => { if (!okId(o.id) || seen.has(o.id)) { o.id = uid(); hit = true; } seen.add(o.id); }); return hit ? { ...p, objects: JSON.stringify(l) } : p; }
 /** Changes made here since the last look, stamped with a new time. */
 function localOps() {
-  const R = S.room; if (!R) return []; if (R.role === 'view') { const ops = []; let ts = null; (S.comments || []).forEach(c => { const k = 'k/' + c.id, v = JSON.stringify(c); if (shadow.get(k) !== v) { ts = ts || tick(); R.ts[k] = ts; shadow.set(k, v); ops.push([k, v, ts]); } }); return ops; }
+  const R = S.room; if (!R) return []; if (R.role === 'view') { const ops = []; let ts = null; (S.comments || []).forEach(c => { const k = 'k/' + c.id, v = JSON.stringify(c); if (shadow.get(k) !== v) { ts = ts || tick(); R.ts[k] = ts; R.due.add(k); shadow.set(k, v); ops.push([k, v, ts]); } }); return ops; }
   const pages = S.pages.map(p => flatC.has(p) ? p : tidyIds(p)); if (pages.some((p, i) => p !== S.pages[i])) { const redo = pages[S.cur] !== page(); if (hist[hi] && hist[hi].pages === S.pages) hist[hi].pages = pages; S.pages = pages; if (redo) loadLive({ keep: true }); }
-  const now = flat(), ops = []; let ts = null; const put = (k, v) => { ts = ts || tick(); R.ts[k] = ts; if (k === 'P' || k[0] === 'z') rawOrder[k] = v; ops.push([k, v, ts]); };
+  const now = flat(), ops = []; let ts = null; const put = (k, v) => { ts = ts || tick(); R.ts[k] = ts; R.due.add(k); if (k === 'P' || k[0] === 'z') rawOrder[k] = v; ops.push([k, v, ts]); };
   now.forEach((v, k) => { if (shadow.get(k) !== v) put(k, v); });
   shadow.forEach((v, k) => { if (!now.has(k) && (k[0] === 'p' || k[0] === 'k' || (k[0] === 'o' && now.has('p/' + k.split('/')[1])))) put(k, null); });
   shadow = now; return ops;
@@ -4041,7 +4041,7 @@ function autosave(thumb = false) { clearTimeout(saveT); if (thumb) clearTimeout(
 async function doSave(thumb) {
   if (!S.id) return; if (S.room) emit(localOps());
   const id = S.id, pages = S.pages, first = pages[0], ids = usedAssets(), fresh = [...new Set([...ids, ...S.uploads])].filter(a => assets.has(a) && !savedAssets.has(a));
-  const doc = { app: 'racik', version: 2, cur: S.cur, pages, ...(S.audio ? { audio: { ...S.audio } } : {}), ...(S.caption ? { caption: S.caption } : {}), ...((S.comments || []).length ? { comments: S.comments } : {}), ...(S.room ? { room: { v: S.room.v, e: S.room.e, role: S.room.role, owner: S.room.owner, ts: { ...S.room.ts } } } : {}) }, lib = { uploads: S.uploads, fonts: S.fonts };
+  const doc = { app: 'racik', version: 2, cur: S.cur, pages, ...(S.audio ? { audio: { ...S.audio } } : {}), ...(S.caption ? { caption: S.caption } : {}), ...((S.comments || []).length ? { comments: S.comments } : {}), ...(S.room ? { room: { v: S.room.v, e: S.room.e, role: S.room.role, owner: S.room.owner, seen: S.room.seen || 0, due: [...S.room.due], ts: { ...S.room.ts } } } : {}) }, lib = { uploads: S.uploads, fonts: S.fonts };
   const meta = { id, title: S.title, w: first.w, h: first.h, n: pages.length, created: S.created, updated: S.updated, star: S.star, trashed: 0, ids, thumb: S.thumb, ...(S.tpl ? { tpl: true } : {}), ...(S.folder ? { folder: S.folder } : {}), ...(S.room ? { room: S.room.v } : {}) };
   S.unsaved = false; bk.dirty = true; if (!doSave.kept && navigator.storage && navigator.storage.persist) { doSave.kept = true; navigator.storage.persist().catch(() => {}); }
   try {
@@ -4130,7 +4130,7 @@ async function enterEditor(d) {
   isHistoryProcessing = true;
   canvas.discardActiveObject(); canvas.remove(...canvas.getObjects());
   Object.assign(S, { id: d.id, title: d.title || '', pages: d.pages, cur: d.cur || 0, created: d.created || Date.now(), updated: d.updated || Date.now(), star: !!d.star, tpl: !!d.tpl, folder: d.folder || null, audio: d.audio || null, caption: str(d.caption, 5000), comments: readNotes(d.comments), room: readRoom(d.room), thumb: d.thumb || '', thumbOf: d.thumb ? d.pages[0] : null, unsaved: false });
-  if (net.R && d.room !== net.R) netStop(); if (S.room) { if (d.room === net.R) { S.room = d.room; } shadow = flat(); rawOrder = d.room === net.R ? rawOrder : {}; }
+  if (net.R && d.room !== net.R) netStop(); if (S.room && !S.room.due) S.room.due = new Set(); if (S.room) { if (d.room === net.R) { S.room = d.room; } shadow = flat(); rawOrder = d.room === net.R ? rawOrder : {}; }
   verT = Date.now(); if (!d.fresh) addVersion(S.id, S.pages, { thumb: S.thumb, t: S.updated });
   hist = [{ pages: S.pages, cur: S.cur }]; hi = 0; clearTimeout(soonT); soonT = 0; lastPages = null;
   view0('edit'); setHash('#edit-' + S.id); saveState = d.fresh ? '' : 'ok';
@@ -4191,104 +4191,184 @@ async function patchMeta(id, patch) { const m = await getKey('m:' + id); if (m) 
 
 
 /* ───────────────────────── 18b. Working together ─────────────────────────
-   Browsers talk to each other directly (WebRTC, encrypted). The free PeerJS service only introduces them. Whoever opens a shared design first is the meeting point;
-   when that person leaves, another editor takes over. Everybody keeps a full copy. The edit link holds code E; the view link holds V, derived from E, so a viewer cannot edit. */
-const PEER_URL = ['https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js', 'https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js'], ROOM_LINK = /^#(bareng|lihat)=([A-Za-z0-9]{24})$/, PCOL = ['#E11D48', '#2563EB', '#0E8F6E', '#C2410C', '#9333EA', '#0891B2', '#B45309', '#DB2777'];
-const net = { R: null, tok: 0, state: 'off', host: false, peer: null, up: null, conns: new Set(), who: new Map(), wants: new Map(), token: '' };
-const A62 = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789', newCode = () => [...crypto.getRandomValues(new Uint32Array(24))].map(x => A62[x % A62.length]).join(''), enc = t => new TextEncoder().encode(t);
+   Shared designs live in a Firebase Realtime Database (Singapore), so people can open a link while nobody else is there, also from strict office networks.
+   Everything is encrypted in the browser first (AES-GCM, key made from the link), so the database only holds unreadable text.
+   The edit link holds code E; the view link holds V, derived from E. A viewer can read and add comments; the database itself refuses anything else.
+   rooms/<id>: ops (every value with its time), files + parts (pictures and films), who (people and cursors), mv (objects being dragged), key + ed (proof of the edit code, unreadable). */
+const FB_CONF = { apiKey: 'AIzaSyCby6pZJ9GLggXd36FnuoESk3hTz5u6Pfg', authDomain: 'utakatik.firebaseapp.com', databaseURL: 'https://utakatik-default-rtdb.asia-southeast1.firebasedatabase.app', projectId: 'utakatik', appId: '1:315076580974:web:807fd467a539e1a58c787f' };
+const FB_URL = n => ['https://cdn.jsdelivr.net/npm/', 'https://unpkg.com/'].map(u => `${u}firebase@13.5.1/firebase-${n}-compat.js`), ROOM_LINK = /^#(bareng|lihat)=([A-Za-z0-9]{24})$/, PCOL = ['#E11D48', '#2563EB', '#0E8F6E', '#C2410C', '#9333EA', '#0891B2', '#B45309', '#DB2777'];
+const net = { R: null, tok: 0, state: 'off', s: null, who: new Map(), skew: 0, jobs: 0 }, MAXSEND = 25e6, PART = 786432;
+const A62 = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789', newCode = () => [...crypto.getRandomValues(new Uint32Array(24))].map(x => A62[x % A62.length]).join(''), enc = t => new TextEncoder().encode(t), unenc = b => new TextDecoder().decode(b);
 const hash62 = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', enc(t)))].map(x => A62[x % A62.length]).join(''), viewOf = async e => (await hash62('lihat:' + e)).slice(0, 24);
-const seal = async (key, t) => { const k = await crypto.subtle.importKey('raw', enc(key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']); return toB64(new Uint8Array(await crypto.subtle.sign('HMAC', k, enc(t)))); };
-const readRoom = r => r && typeof r.v === 'string' && /^[A-Za-z0-9]{24}$/.test(r.v) ? { v: r.v, e: r.role === 'edit' && /^[A-Za-z0-9]{24}$/.test(r.e || '') ? r.e : '', role: r.role === 'edit' && r.e ? 'edit' : 'view', owner: !!r.owner, ts: Object.fromEntries(Object.entries(r.ts || {}).filter(([k, t]) => KEY.test(k) && TSX.test(t))) } : null;
+const readRoom = r => r && typeof r.v === 'string' && /^[A-Za-z0-9]{24}$/.test(r.v) ? { v: r.v, e: r.role === 'edit' && /^[A-Za-z0-9]{24}$/.test(r.e || '') ? r.e : '', role: r.role === 'edit' && r.e ? 'edit' : 'view', owner: !!r.owner, seen: +r.seen || 0, due: new Set([...(r.due || [])].filter(k => KEY.test(k))), ts: Object.fromEntries(Object.entries(r.ts || {}).filter(([k, t]) => KEY.test(k) && TSX.test(t))) } : null;
 const roomLink = (R, view) => location.origin + location.pathname + (view ? '#lihat=' + R.v : '#bareng=' + R.e);
 try { me.name = str(localStorage.getItem('racik-nama') || '', 30); } catch (e) {}
 me.color = PCOL[Math.floor(Math.random() * PCOL.length)]; const setName = n => { me.name = str(n.trim(), 30); try { localStorage.setItem('racik-nama', me.name); } catch (e) {} };
 
-/* sending */
-const post = (c, m) => { try { if (c && c.open) c.send(m); } catch (e) { console.warn('net', e); } }, live = () => [...net.conns].filter(c => c.ready);
-function tell(m, but) { if (net.host) live().forEach(c => c !== but && post(c, m)); else if (net.up && net.up.ready) post(net.up, m); }
-function emit(ops) { if (ops.length && net.R === S.room) tell({ t: 'ops', ops }); }
-function shareSoon() { if (!S.room || diffT) return; diffT = setTimeout(() => { diffT = 0; if (S.room) emit(localOps()); }, 30); }
-
-/* pictures, films and music */
-const missing = () => usedAssets().filter(id => !assets.has(id));
-function wantAssets(acc, from) { const ids = acc ? [...new Set(acc.flatMap(o => (String(o[1]).match(/asset:[a-z0-9]+/g) || []).map(x => x.slice(6)).concat(o[0] === 'A' && S.audio ? [S.audio.id] : [])))].filter(id => !assets.has(id)) : missing(); if (ids.length) from ? post(from, { t: 'need', ids }) : net.host ? live().forEach(c => post(c, { t: 'need', ids })) : tell({ t: 'need', ids }); }
-async function giveAsset(c, id) {
-  const a = assets.get(id); if (!a) { if (net.host) (net.wants.get(id) || net.wants.set(id, new Set()).get(id)).add(c); return; } if (c.gave.has(id)) return; c.gave.add(id);
-  const m = { t: 'asset', id, a: { data: a.data, w: a.w, h: a.h, name: a.name, ...(a.svg ? { svg: a.svg } : {}), ...(a.kind ? { kind: a.kind, dur: a.dur, size: a.size } : {}) } }; if (a.file) { m.type = a.file.type; m.file = await a.file.arrayBuffer(); } for (let i = 0; i < 100 && !(c.files && c.files.open); i++) await wait(100); post(c.files, m);
+/* locking and unlocking */
+const squeeze = async (b, How) => new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new How('deflate-raw'))).arrayBuffer());
+/** Text or bytes to [1 packed or not][12 random][encrypted]; the place it belongs to is sealed in, so pieces cannot be swapped around. */
+async function lock(key, data, at) {
+  let b = typeof data === 'string' ? enc(data) : data, z = 0; if (typeof data === 'string' && b.length > 500 && window.CompressionStream) { b = await squeeze(b, CompressionStream); z = 1; }
+  const iv = crypto.getRandomValues(new Uint8Array(12)), c = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: enc(at + z) }, key, b)), out = new Uint8Array(13 + c.length); out[0] = z; out.set(iv, 1); out.set(c, 13); return out;
 }
-function takeAsset(c, m) {
-  if (!/^[a-z0-9]{1,20}$/.test(m.id) || assets.has(m.id) || !m.a || !/^data:image\//.test(m.a.data) || !S.room) return; const a = readAsset(m.a), id = m.id; if (m.file && a.kind) a.file = new Blob([m.file], { type: /^(video|audio)\/[\w.+-]+/.test(m.type) ? m.type : '' }); assets.set(id, a); c.gave.add(id);
-  (net.wants.get(id) || []).forEach(x => giveAsset(x, id)); net.wants.delete(id); S.pages.forEach(p => { if (p.objects.includes('asset:' + id)) thumbs.delete(p); }); lastPages = null; S.thumbOf = null;
-  JSON.parse(page().objects).forEach(o => { if (JSON.stringify(o).includes('asset:' + id)) pending.add(o.id); }); if (pending.size) layLive(); saveSoon(); refresh(); renderZoom();
-}
+async function unlock(key, u, at) { const b = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u.slice(1, 13), additionalData: enc(at + u[0]) }, key, u.slice(13))); return u[0] ? squeeze(b, DecompressionStream) : b; }
+const lockT = async (s, t, at) => toB64(await lock(s.key, t, at)), unlockT = async (s, t, at) => unenc(await unlock(s.key, unB64(t), at));
 
-/* one link between two browsers */
-async function greet(c) { c.nonce = newCode(); c.gave = new Set(); c.last = Date.now(); post(c, { t: 'hi', v: 1, n: c.nonce, id: me.id }); }
-async function proofs(R, n) { const t = n + '|' + me.id; return { e: R.e ? await seal(R.e, t) : '', v: await seal(R.v, t) }; }
-function plug(c, tok, R, opened) {
-  const done = () => { net.conns.delete(c); if (c.files) c.files.close(); if (net.up === c) net.up = null; if (net.host && c.who) { net.who.delete(c.who); roster(); } if (c.onend) c.onend(); drawPeers(); };
-  c.on('close', done); c.on('error', () => c.close()); c.drop = () => { c.ready = false; c.close(); done(); };
-  c.on('data', async m => {
-    if (tok !== net.tok || !m || typeof m !== 'object') return; c.last = Date.now();
-    if (m.t === 'hi') { if (typeof m.n !== 'string' || !okId(m.id)) return; c.who = m.id; const p = await proofs(R, m.n); return post(c, { t: 'me', p, name: me.name, color: me.color }); }
-    if (m.t === 'me') {
-      const t = c.nonce + '|' + c.who, good = async (k, x) => k && x && x === await seal(k, t), p = m.p || {}, e = await good(R.e, p.e), v = await good(R.v, p.v);
-      if (net.host ? !e && !v : R.e ? !e : !v) return c.drop(); c.role = e || (!net.host && !R.e) ? 'edit' : 'view'; c.name = str(m.name, 30); c.color = PCOL.includes(m.color) ? m.color : PCOL[0]; c.known = true;
-      if (net.host) { const used = new Set([me.color, ...[...net.who.values()].map(w => w.color)]); if (used.has(c.color)) c.color = PCOL.find(q => !used.has(q)) || c.color; c.ready = true; c.token = newCode(); net.who.set(c.who, { id: c.who, name: c.name, color: c.color, role: c.role }); post(c, { t: 'ok', token: c.token }); roster(); wantAssets(null, c); } return;
-    }
-    if (!c.known) return;
-    if (m.t === 'ok' && !net.host) { c.ready = true; const f = net.peer.connect(c.peer, { label: 'files', reliable: true, metadata: { token: m.token } }); c.files = f; f.on('data', x => x && x.t === 'asset' && takeAsset(c, x)); if (net.R === S.room) emit(localOps()); post(c, { t: 'have', ts: R.ts }); return opened && opened(); }
-    if (!c.ready) return;
-    if (m.t === 'have' && net.host && m.ts && S.room === R) { emit(localOps()); const val = k => k === 'P' || k[0] === 'z' ? rawOrder[k] || shadow.get(k) : shadow.get(k), ops = Object.entries(R.ts).filter(([k, t]) => t > (TSX.test(m.ts[k]) ? m.ts[k] : '')).map(([k, t]) => [k, val(k) === undefined ? null : val(k), t]).filter(o => o[1] !== null || 'opk'.includes(o[0][0])); post(c, { t: 'ops', ops, all: true }); post(c, { t: 'want', keys: Object.keys(m.ts).filter(k => KEY.test(k) && (c.role === 'edit' || k[0] === 'k') && m.ts[k] > (R.ts[k] || '')) }); return; }
-    if (m.t === 'want' && !net.host && Array.isArray(m.keys) && S.room === R) { const ops = m.keys.filter(k => R.ts[k] && (R.role === 'edit' || k[0] === 'k')).map(k => [k, shadow.has(k) ? shadow.get(k) : null, R.ts[k]]); return ops.length && post(c, { t: 'ops', ops }); }
-    if (m.t === 'ops') { if (net.host && c.role !== 'edit') m.ops = (Array.isArray(m.ops) ? m.ops : []).filter(o => Array.isArray(o) && String(o[0])[0] === 'k' && o[1] !== null && !shadow.has(o[0])); if (S.room !== R) return firstLoad(R, m.ops); const acc = applyOps(m.ops); if (acc.length && net.host) tell({ t: 'ops', ops: acc }, c); if (m.all) setNet('on'); return; }
-    if (m.t === 'need' && Array.isArray(m.ids)) return m.ids.slice(0, 400).forEach(id => /^[a-z0-9]{1,20}$/.test(id) && giveAsset(c, id));
-    if (m.t === 'who' && !net.host && Array.isArray(m.list)) { const old = net.who; net.who = new Map(m.list.slice(0, 60).filter(x => x && okId(x.id) && x.id !== me.id).map(x => [x.id, { ...old.get(x.id), id: x.id, name: str(x.name, 30), color: PCOL.includes(x.color) ? x.color : PCOL[0], role: x.role === 'view' ? 'view' : 'edit' }])); return drawPeers(); }
-    if (m.t === 'name') { c.name = str(m.name, 30); const w = net.who.get(c.who); if (net.host && w) { w.name = c.name; roster(); } return; }
-    if (m.t === 'at' || m.t === 'mv') { const f = net.host ? c.who : m.f; if (m.t === 'mv') { if (net.host && c.role !== 'edit') return; ghost(m); } else seeAt(f, m); if (net.host) tell({ ...m, f }, c); }
-  });
-  c.on('open', () => greet(c)); if (c.open) greet(c);
+/* the connection */
+let fbP = null; const TS = () => firebase.database.ServerValue.TIMESTAMP;
+const fbOpen = () => fbP || (fbP = (async () => {
+  for (const n of ['app', 'auth', 'database']) { const has = () => window.firebase && (n === 'app' || typeof firebase[n] === 'function'); for (const u of FB_URL(n)) if (!has()) await loadLib(has, u).catch(() => {}); if (!has()) throw new Error('offline'); }
+  if (!firebase.apps.length) { firebase.initializeApp(FB_CONF); const t = window.UTAKATIK_FB; if (t) { firebase.auth().useEmulator('http://127.0.0.1:' + t, { disableWarnings: true }); firebase.database().useEmulator('127.0.0.1', t); } }
+  return firebase.database();
+})().catch(e => { fbP = null; throw e; }));
+/** A nameless guest account, made once per browser. */
+async function fbUser(renew) { const a = firebase.auth(); await new Promise(ok => { let off = null; off = a.onAuthStateChanged(() => { ok(); setTimeout(() => off()); }); }); if (renew && a.currentUser) await a.signOut(); return (a.currentUser || (await a.signInAnonymously()).user).uid; }
+async function session(R, renew) {
+  const db = await fbOpen(); net.jobs++; try { db.goOnline(); const uid = await fbUser(renew), id = (await hash62('gudang:' + R.v)).slice(0, 30);
+    return { R, uid, id, db, room: db.ref('rooms/' + id), key: await crypto.subtle.importKey('raw', await crypto.subtle.digest('SHA-256', enc('isi:' + R.v)), 'AES-GCM', false, ['encrypt', 'decrypt']), proof: R.e ? await hash62('tulis:' + R.e) : '', files: new Map(), big: new Set(), bad: new Map(), offs: [], in: [], q: Promise.resolve(), left: { get: 0, put: 0 } }; } finally { rested(); }
 }
-function roster() { if (!net.host) return; live().forEach(c => post(c, { t: 'who', list: [{ id: me.id, name: me.name, color: me.color, role: 'edit' }, ...[...net.who.values()].filter(x => x.id !== c.who).map(({ id, name, color, role }) => ({ id, name, color, role }))] })); drawPeers(); }
-
-/* finding each other */
-const newPeer = id => { const o = window.UTAKATIK_PEER || { config: { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478', 'stun:stun1.l.google.com:19302'] }, { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' }], sdpSemantics: 'unified-plan' } }; return id ? new Peer(id, o) : new Peer(o); };
-const asGuest = (rid, R, tok) => new Promise(res => {
-  const p = net.peer = newPeer(), end = r => { clearTimeout(t); if (r !== 'open') p.destroy(); res(r); }, t = setTimeout(() => end('fail'), 16000); net.host = false;
-  p.on('open', () => { const c = p.connect(rid, { label: 'live', reliable: true }); net.up = c; plug(c, tok, R, () => end('open')); }); p.on('error', e => e.type === 'peer-unavailable' ? end('none') : ['network', 'server-error', 'socket-error', 'socket-closed', 'browser-incompatible'].includes(e.type) && !(net.up && net.up.ready) && end('fail'));
-});
-const asHost = (rid, R, tok) => new Promise(res => {
-  const p = net.peer = newPeer(rid); let up = false; const lost = new Promise(ok => { p.lost = ok; }), t = setTimeout(() => { p.destroy(); res(null); }, 16000);
-  p.on('open', () => { clearTimeout(t); up = true; net.host = true; res({ lost }); }); p.on('close', () => p.lost()); p.on('disconnected', () => { if (!p.destroyed && tok === net.tok) setTimeout(() => { if (!p.destroyed && p.disconnected) try { p.reconnect(); } catch (e) {} }, 2500); });
-  p.on('error', e => { if (e.type === 'unavailable-id') { clearTimeout(t); p.destroy(); up ? p.lost() : res(null); } else if (!up && e.type !== 'peer-unavailable') { clearTimeout(t); p.destroy(); res(null); } });
-  p.on('connection', c => { if (c.label === 'files') { const l = live().find(x => x.token && c.metadata && x.token === c.metadata.token && x.peer === c.peer); if (!l) return c.close(); l.files = c; c.on('data', x => x && x.t === 'asset' && l.role === 'edit' && takeAsset(l, x)); return; } if (net.conns.size > 30) return c.close(); net.conns.add(c); plug(c, tok, R); });
-});
+/** The line is closed when nothing needs it: the free plan allows 100 at a time. */
+function rested() { net.jobs--; setTimeout(() => { if (!net.R && !net.jobs && fbP) fbP.then(db => { if (!net.R && !net.jobs) db.goOffline(); }).catch(() => {}); }, 1500); }
 async function netStart(R) {
-  if (hosted || !R || net.R === R) return; netStop(); const tok = ++net.tok; net.R = R; setNet('connecting');
+  if (hosted || !R || net.R === R) return; netStop(); const tok = ++net.tok; net.R = R; R.due = R.due || new Set(); setNet('connecting');
   for (let n = 0; tok === net.tok; n++) {
-    try {
-      for (const u of PEER_URL) if (!window.Peer) await loadLib(() => window.Peer, u).catch(() => {}); if (!window.Peer) throw new Error('offline'); const rid = 'utakatik-' + (await hash62('ruang:' + R.v)).slice(0, 30); if (tok !== net.tok) return;
-      const g = await asGuest(rid, R, tok); if (tok !== net.tok) return;
-      if (g === 'open') { n = 0; const c = net.up; if (c) await new Promise(ok => { c.onend = ok; if (!c.open) ok(); }); if (tok !== net.tok) return; net.who.clear(); drawPeers(); setNet('connecting'); net.peer.destroy(); await wait(200 + Math.random() * 1200); continue; }
-      if (g === 'none' && R.role === 'edit' && S.room === R) { const q = await asHost(rid, R, tok); if (tok !== net.tok) return; if (q) { n = 0; setNet('on'); await q.lost; if (tok !== net.tok) return; net.host = false; net.conns.forEach(c => c.drop()); net.who.clear(); drawPeers(); setNet('connecting'); } }
-      else setNet(g === 'none' ? 'alone' : 'offline');
-    } catch (e) { console.warn('net', e); setNet('offline'); }
-    await wait(Math.min(12000, 1200 + n * 1500) + Math.random() * 1500);
+    const slow = setTimeout(() => { if (tok === net.tok && net.state === 'connecting') setNet('offline'); }, 14000);
+    try { const s = await session(R, n > 1 && n % 2 === 0 && net.denied); net.denied = false; if (tok !== net.tok) return; net.s = s; await run(s, tok); } catch (e) { if (tok !== net.tok) return; console.warn('net', e); net.denied = /permission/i.test(e.code || e.message); }
+    clearTimeout(slow); if (tok !== net.tok) return; if (net.s) hushNet(net.s); net.s = null; setNet('offline'); await wait(Math.min(15000, 1500 + n * 2000) + Math.random() * 1500); if (tok === net.tok) setNet('connecting');
   }
 }
-function netStop() { net.tok++; net.R = null; net.conns.forEach(c => c.drop()); net.conns.clear(); if (net.up) net.up.close(); net.up = null; if (net.peer) net.peer.destroy(); net.peer = null; net.host = false; net.who.clear(); net.wants.clear(); ghosts.clear(); pending.clear(); clearTimeout(diffT); diffT = 0; net.state = 'off'; drawPeers(); }
-addEventListener('pagehide', () => { if (net.peer) net.peer.destroy(); });
-setInterval(() => {
-  if (!net.R) return; const now = Date.now(); [...net.conns, ...(net.up ? [net.up] : [])].forEach(c => { if (c.ready) post(c, { t: 'p' }); if (c.last && now - c.last > 25000) c.drop(); });
-  ghosts.forEach((t, id) => { if (now - t > 2500) { ghosts.delete(id); pending.add(id); } }); if (pending.size) layLive(); if (net.state === 'on' && ++net.beat % 5 === 0 && missing().length) wantAssets(null);
-}, 3000); net.beat = 0;
+const hushNet = s => { s.live = false; s.offs.splice(0).forEach(f => f()); };
+/** Runs until something is refused or fails; the caller then starts again. */
+const run = (s, tok) => new Promise((_, no) => {
+  const R = s.R, gone = () => tok !== net.tok || net.s !== s; s.fail = e => { if (!gone()) no(e); };
+  s.on = (ref, ev, fn) => { const cb = ref.on(ev, x => { if (!gone()) fn(x); }, s.fail); s.offs.push(() => ref.off(ev, cb)); };
+  s.on(s.db.ref('.info/serverTimeOffset'), 'value', x => { net.skew = +x.val() || 0; });
+  s.on(s.db.ref('.info/connected'), 'value', x => { const up = !!x.val(), was = s.up; s.up = up; if (up && s.live) { hello(s); setNet('on'); push(s); syncFiles(); } else if (!up && was) { setNet('connecting'); setTimeout(() => { if (!gone() && !s.up) setNet('offline'); }, 8000); } });
+  s.on(s.room.child('made'), 'value', async x => {
+    try {
+      if (x.exists()) { if (!s.open) { s.open = true; await enterRoom(s, gone); } }
+      else if (s.open) { s.open = s.live = false; net.who.clear(); setNet('gone'); toast(L('Desain ini tidak lagi dibagikan oleh pemiliknya. Salinanmu tetap ada.', 'The owner stopped sharing this design. You keep your copy.')); }
+      else if (R.owner && R.e) await s.room.update({ key: s.proof, made: TS(), ['ed/' + s.uid]: s.proof }).catch(e => { if (!s.open) throw e; });
+      else setNet('gone');
+    } catch (e) { s.fail(e); }
+  });
+});
+async function enterRoom(s, gone) {
+  const R = s.R, full = !R.seen || S.room !== R, there = new Map(), ops = s.room.child('ops'), files = s.room.child('files'), q = full ? ops : ops.orderByChild('s').startAt(R.seen - 6e4), first = r => new Promise((ok, no) => r.once('value', ok, no));
+  if (R.e) await s.room.child('ed/' + s.uid).set(s.proof); if (gone()) return;
+  s.on(files, 'child_added', x => { s.files.set(x.key, x.val()); s.bad.delete(x.key); syncFiles(); }); s.on(files, 'child_removed', x => { s.files.delete(x.key); });
+  const take = x => { const o = x.val(), k = x.key.replace(/:/g, '/'); if (!o) return; there.set(k, o.t); if ((R.ts[k] || '') < o.t) { s.in.push([k, o.v, o.t]); if (s.whole) setTimeout(() => drain(s, gone)); } };
+  s.on(q, 'child_added', take); s.on(q, 'child_changed', take); await Promise.all([first(files), first(q)]); if (gone()) return; s.whole = true; await drain(s, gone); if (gone()) return;
+  while (S.room !== R) { await wait(300); if (gone()) return; }
+  if (full) { localOps(); Object.keys(R.ts).forEach(k => { if ((there.get(k) || '') < R.ts[k] && (R.role === 'edit' || (k[0] === 'k' && !there.has(k)))) R.due.add(k); }); }
+  R.seen = Date.now() + net.skew - 5000; s.live = true; people(s); hello(s); setNet('on'); push(s); syncFiles(); saveRoom(); if (R.owner) sweepFiles(s);
+}
+/** Unlocks what came in and lays it over the design, one batch after another. */
+const drain = (s, gone) => s.q = s.q.then(async () => {
+  if (!s.in.length || gone()) return; const ops = (await Promise.all(s.in.splice(0).map(async ([k, v, t]) => { try { return [k, v === undefined ? null : await unlockT(s, v, k), t]; } catch (e) { return null; } }))).filter(Boolean); if (gone() || !ops.length) return;
+  if (S.room === s.R) applyOps(ops); else if (!S.room) { s.kept = [...(s.kept || []), ...ops]; await firstLoad(s.R, s.kept); if (S.room === s.R) s.kept = null; }
+}).catch(e => console.warn('net', e));
+function netStop() {
+  const s = net.s; net.tok++; net.R = null; net.s = null;
+  if (s) { const live = s.live; hushNet(s); if (live) { const w = s.room.child('who/' + me.id), m = s.room.child('mv/' + me.id); w.onDisconnect().cancel().catch(() => {}); w.remove().catch(() => {}); if (s.R.e) m.remove().catch(() => {}); if (S.room === s.R) finish(s); } }
+  net.who.clear(); ghosts.clear(); pending.clear(); clearTimeout(diffT); diffT = 0; net.state = 'off'; net.jobs++; rested(); drawPeers();
+}
+
+/* sending changes: each value stays on the list 'due' (saved with the design) until the database has it */
+function emit(ops) { if (!ops.length || net.R !== S.room) return; push(); if (ops.some(o => o[0] === 'A' || (o[1] && o[1].includes('asset:')))) syncFiles(); }
+function shareSoon() { if (!S.room || diffT) return; diffT = setTimeout(() => { diffT = 0; if (S.room) emit(localOps()); }, 30); }
+let roomT = 0; const saveRoom = () => { if (!roomT) roomT = setTimeout(() => { roomT = 0; if (S.id && S.room) { clearTimeout(saveT); autosave(); } }, 1500); };
+const dueList = R => [...R.due].sort((a, b) => (b[0] === 'p') - (a[0] === 'p')).map(k => { const v = (k === 'P' || k[0] === 'z') && rawOrder[k] || shadow.get(k); return [k, v === undefined ? null : v, R.ts[k]]; }).filter(([k, v, t]) => t && (v !== null || 'opk'.includes(k[0])) || (R.due.delete(k), false));
+const batches = l => { const out = []; let b = null, z = 0; l.forEach(o => { const n = (o[1] || '').length + 90; if (!b || b.length >= 300 || z + n > 2.5e6) { out.push(b = []); z = 0; } b.push(o); z += n; }); return out; };
+async function put(s, list) {
+  const ops = s.room.child('ops'), up = Object.fromEntries(await Promise.all(list.map(async ([k, v, t]) => [k.replace(/\//g, ':'), { t, s: TS(), ...(v === null ? {} : { v: await lockT(s, v, k) }) }])));
+  try { await ops.update(up); } catch (e) {      // one value in the batch was already overtaken by someone: send them one by one, the database keeps the newest of each
+    const r = await Promise.all(Object.entries(up).map(([k, x]) => ops.child(k).set(x).then(() => 1, () => 0))); if (!r.includes(1) && s.R.e) await s.room.child('ed/' + s.uid).set(s.proof);
+  }
+}
+async function push(s = net.s) {
+  if (!s || !s.live || s.busy) return; const R = s.R; if (S.room !== R || !R.due.size) return; s.busy = true;
+  try {
+    while (s === net.s && s.live && S.room === R && R.due.size) { const [b] = batches(dueList(R)); if (!b) break; await put(s, b); b.forEach(([k, , t]) => { if (R.ts[k] === t) R.due.delete(k); }); R.seen = Math.max(R.seen, Date.now() + net.skew - 5000); drawNst(); }
+    saveRoom();
+  } catch (e) { s.fail(e); } finally { s.busy = false; drawNst(); }
+}
+/** Leaving the design while something still has to go out: finish it in the background. */
+async function finish(s) {
+  const l = dueList(s.R), ids = s.R.e && s.open ? usedAssets().filter(id => assets.has(id) && !s.files.has(id) && !s.big.has(id)).map(id => [id, assets.get(id)]) : []; if (!l.length && !ids.length) return; net.jobs++;
+  try { for (const b of batches(l)) await put(s, b); for (const [id, a] of ids) await sendFile(s, id, a); } catch (e) { console.warn('net', e); } finally { rested(); }
+}
+
+/* pictures, films and music */
+let fileT = 0; const syncFiles = () => { if (!fileT) fileT = setTimeout(() => { fileT = 0; runFiles(); }, 250); }, wantAssets = syncFiles;
+async function runFiles() {
+  const s = net.s; if (!s || !s.live || S.room !== s.R) return; if (s.moving) { s.again = true; return; } s.moving = true; const ok = () => s === net.s && s.live && S.room === s.R;
+  try {
+    while (ok()) {
+      s.again = false; const used = usedAssets(), get = used.filter(id => !assets.has(id) && s.files.has(id) && !(s.bad.get(id) > 2)), out = s.R.e ? used.filter(id => assets.has(id) && !s.files.has(id) && !s.big.has(id)) : []; s.left = { get: get.length, put: out.length }; drawNst(); if (!get.length && !out.length) break;
+      await Promise.all(get.slice(0, 3).map(async id => { try { takeAsset(id, await getFile(s, id)); } catch (e) { console.warn('net', id, e); s.bad.set(id, (s.bad.get(id) || 0) + 1); await wait(800); } })); if (ok() && out.length) await sendFile(s, out[0], assets.get(out[0]));
+    }
+  } catch (e) { console.warn('net', e); setTimeout(syncFiles, 6000); } finally { s.moving = false; s.left = { get: 0, put: 0 }; drawNst(); if (s.again) syncFiles(); }
+}
+async function packBin(a) {
+  const m = /^data:([^;,]+);base64,/.exec(a.data), img = m ? unB64(a.data.slice(m[0].length)) : new Uint8Array(0), f = a.file ? new Uint8Array(await a.file.arrayBuffer()) : new Uint8Array(0);
+  const head = enc(JSON.stringify({ ...(m ? { mime: m[1] } : { data: a.data }), n: img.length, w: a.w, h: a.h, name: a.name, ...(a.svg ? { svg: a.svg } : {}), ...(a.kind ? { kind: a.kind, dur: a.dur, size: a.size } : {}), ...(a.file ? { type: a.file.type } : {}) })), out = new Uint8Array(4 + head.length + img.length + f.length);
+  new DataView(out.buffer).setUint32(0, head.length); out.set(head, 4); out.set(img, 4 + head.length); out.set(f, 4 + head.length + img.length); return out;
+}
+function unpackBin(b) {
+  const n = new DataView(b.buffer, b.byteOffset).getUint32(0), x = JSON.parse(unenc(b.subarray(4, 4 + n))), i = 4 + n, data = x.mime ? `data:${x.mime};base64,` + toB64(b.subarray(i, i + x.n)) : x.data; if (!/^data:image\/[\w.+-]+[;,]/.test(data)) throw new Error('format');
+  const a = readAsset({ ...x, data, raw: undefined }); if (a.kind && x.type !== undefined) a.file = new Blob([b.slice(i + x.n)], { type: /^(video|audio)\/[\w.+-]+/.test(x.type) ? x.type : '' }); return a;
+}
+async function sendFile(s, id, a) {
+  if (a.data.length * .75 + (a.file ? a.file.size : 0) > MAXSEND) { s.big.add(id); return toast(L(`“${a.name || 'File'}” lebih dari 25 MB, jadi tidak ikut terkirim. Pakai Kirim lewat file.`, `“${a.name || 'File'}” is over 25 MB and was not sent. Use Send as a file.`)); }
+  const b = await lock(s.key, await packBin(a), 'f/' + id), p = newCode().slice(0, 12), n = Math.ceil(b.length / PART), dir = s.room.child(`parts/${id}-${p}`);
+  for (let i = 0; i < n; i += 4) await Promise.all([0, 1, 2, 3].filter(j => i + j < n).map(j => dir.child(String(i + j)).set(toB64(b.subarray((i + j) * PART, (i + j + 1) * PART)))));
+  try { await s.room.child('files/' + id).set({ n, p, s: TS() }); } catch (e) { await dir.remove().catch(() => {}); if (!s.files.has(id)) throw e; }
+}
+async function getFile(s, id) {
+  const m = s.files.get(id), dir = s.room.child(`parts/${id}-${m.p}`), out = []; for (let i = 0; i < m.n; i += 4) await Promise.all([0, 1, 2, 3].filter(j => i + j < m.n).map(async j => { const x = (await dir.child(String(i + j)).once('value')).val(); if (typeof x !== 'string') throw new Error('part'); out[i + j] = unB64(x); }));
+  const b = new Uint8Array(out.reduce((t, x) => t + x.length, 0)); let at = 0; out.forEach(x => { b.set(x, at); at += x.length; }); return unpackBin(await unlock(s.key, b, 'f/' + id));
+}
+function takeAsset(id, a) {
+  if (!/^[a-z0-9]{1,20}$/.test(id) || assets.has(id) || !S.room) return; assets.set(id, a); S.pages.forEach(p => { if (p.objects.includes('asset:' + id)) thumbs.delete(p); }); lastPages = null; S.thumbOf = null;
+  JSON.parse(page().objects).forEach(o => { if (JSON.stringify(o).includes('asset:' + id)) pending.add(o.id); }); if (pending.size) layLive(); saveSoon(); refresh(); renderZoom();
+}
+/** Pictures that left the design two weeks ago or more make room for others. */
+const dropFile = (s, id, m) => s.room.child(`parts/${id}-${m.p}`).remove().then(() => s.room.child('files/' + id).remove());
+function sweepFiles(s) { const used = new Set(usedAssets()), old = Date.now() + net.skew - 14 * 864e5; s.files.forEach((m, id) => { if (!used.has(id) && m.s < old) dropFile(s, id, m).catch(() => {}); }); }
+
+/* a design that is no longer shared, or deleted for good, is removed from the database; the list waits when there is no internet */
+const BYE = 'utakatik-hapus', byeList = () => { try { return JSON.parse(localStorage.getItem(BYE) || '[]').filter(e => /^[A-Za-z0-9]{24}$/.test(e)); } catch (e) { return []; } }, byeSave = l => { try { localStorage.setItem(BYE, JSON.stringify(l)); } catch (e) {} };
+function dropRoom(R) { if (!R || !R.owner || !R.e || hosted) return; byeSave([...new Set([...byeList(), R.e])]); sweepRooms(); }
+async function sweepRooms() {
+  if (sweepRooms.on || hosted || !byeList().length) return; sweepRooms.on = true; net.jobs++;
+  try { for (const e of byeList()) { const s = await session({ e, v: await viewOf(e) }); if ((await s.room.child('made').once('value')).exists()) { await s.room.child('ed/' + s.uid).set(s.proof); for (const [id, m] of Object.entries((await s.room.child('files').once('value')).val() || {})) await dropFile(s, id, m); await s.room.remove(); } byeSave(byeList().filter(x => x !== e)); } } catch (e) { console.warn('net', e); } finally { sweepRooms.on = false; rested(); }
+}
+addEventListener('online', () => sweepRooms());
+
+/* the others: names, colours, where they are */
+const hello = async s => { try { const w = s.room.child('who/' + me.id); w.onDisconnect().remove(); if (s.R.e) s.room.child('mv/' + me.id).onDisconnect().remove(); await w.set({ u: s.uid, i: await lockT(s, JSON.stringify({ n: me.name, c: me.color, r: s.R.role }), 'i/' + me.id) }); if (net.who.size) sendAt(); } catch (e) { console.warn('net', e); } };
+const sayName = async () => { const s = net.s; if (s && s.live) s.room.child(`who/${me.id}/i`).set(await lockT(s, JSON.stringify({ n: me.name, c: me.color, r: s.R.role }), 'i/' + me.id)).catch(() => {}); };
+function people(s) {
+  const W = s.room.child('who'), mv = s.room.child('mv'), see = async x => {
+    const id = x.key, v = x.val(); if (id === me.id || !okId(id) || !v || net.who.size > 60) return; const isNew = !net.who.has(id), w = net.who.get(id) || { id, name: '', color: PCOL[0], role: 'view', s: [] }; net.who.set(id, w);
+    if (v.i && v.i !== w.ri) { w.ri = v.i; try { const i = JSON.parse(await unlockT(s, v.i, 'i/' + id)); w.name = str(i.n, 30); w.color = PCOL.includes(i.c) ? i.c : PCOL[0]; w.role = i.r === 'edit' ? 'edit' : 'view'; } catch (e) {} if (s !== net.s) return; const l = [...net.who.values()]; if (l.some(o => o.color === me.color && o.id < me.id)) { me.color = PCOL.find(c => !l.some(o => o.color === c)) || me.color; sayName(); } drawPeers(); }
+    if (v.a && v.a !== w.ra) { w.ra = v.a; try { const m = JSON.parse(await unlockT(s, v.a, 'a/' + id)); if (s === net.s && w.ra === v.a) seeAt(id, m); } catch (e) {} } if (isNew) sendAt();
+  };
+  s.on(W, 'child_added', see); s.on(W, 'child_changed', see); s.on(W, 'child_removed', x => { net.who.delete(x.key); drawPeers(); canvas.requestRenderAll(); });
+  const drag = async x => { if (x.key === me.id || typeof x.val() !== 'string') return; try { const m = JSON.parse(await unlockT(s, x.val(), 'm/' + x.key)); if (s === net.s && Math.abs(Date.now() + net.skew - m.h) < 4000) ghost(m); } catch (e) {} }; s.on(mv, 'child_added', drag); s.on(mv, 'child_changed', drag);
+}
+let sleepT = 0; document.addEventListener('visibilitychange', () => { clearTimeout(sleepT); const s = net.s; if (!s) return; if (!document.hidden) { if (s.asleep) { s.asleep = false; s.db.goOnline(); } } else sleepT = setTimeout(() => { if (net.s === s && !s.R.due.size && !s.moving && !net.jobs) { s.asleep = true; s.db.goOffline(); } }, 3e5); });
+addEventListener('beforeunload', e => { if (net.s && net.s.up && net.s.left.put) { e.preventDefault(); e.returnValue = ''; } });
+setInterval(() => { if (!net.R) return; const now = Date.now(); ghosts.forEach((t, id) => { if (now - t > 2500) { ghosts.delete(id); pending.add(id); } }); if (pending.size) layLive(); push(); }, 3000);
 
 /* cursors, selections and moves of the others */
 let atT = 0, atLast = null, mvT = 0;
-function sendAt(x, y) { if (!S.room || !(net.host ? net.conns.size : net.up)) return; atLast = { t: 'at', p: page().id, x: x == null ? null : round(x, 1), y: y == null ? null : round(y, 1), s: selIds().filter(Boolean).slice(0, 40) }; if (!atT) atT = setTimeout(() => { atT = 0; tell(atLast); }, 55); }
+function sendAt(x, y) { if (!S.room) return; if (arguments.length || !atLast) atLast = { x: x == null ? null : round(x, 1), y: y == null ? null : round(y, 1) }; if (!net.s || !net.s.live || !net.who.size || atT) return; atT = setTimeout(async () => { atT = 0; const s = net.s; if (!s || !s.live || !S.id || !s.up) return; const t = await lockT(s, JSON.stringify({ ...atLast, p: page().id, s: selIds().filter(Boolean).slice(0, 40) }), 'a/' + me.id); if (s === net.s) s.room.child(`who/${me.id}/a`).set(t).catch(() => {}); }, 90); }
 canvas.on('mouse:move', ({ e, pointer }) => { if (S.room) { const q = canvas.getPointer(e); sendAt(q.x, q.y); } }); canvas.on('mouse:out', o => { if (S.room && !o.target) sendAt(null, null); });
 ['selection:created', 'selection:updated', 'selection:cleared'].forEach(n => canvas.on(n, () => S.room && sendAt(atLast && atLast.x, atLast && atLast.y)));
-['object:moving', 'object:scaling', 'object:rotating'].forEach(n => canvas.on(n, ({ target: o }) => { if (!S.room || o.type === 'activeSelection' || Date.now() - mvT < 55) return; mvT = Date.now(); tell({ t: 'mv', p: page().id, o: o.id, d: [o.left, o.top, o.scaleX, o.scaleY, o.angle].map(v => round(v, 3)) }); }));
+['object:moving', 'object:scaling', 'object:rotating'].forEach(n => canvas.on(n, ({ target: o }) => { if (!S.room || o.type === 'activeSelection' || Date.now() - mvT < 90 || !net.s || !net.s.live || !net.s.up || !net.who.size || seeing()) return; mvT = Date.now(); const s = net.s; lockT(s, JSON.stringify({ h: Date.now() + net.skew, p: page().id, o: o.id, d: [o.left, o.top, o.scaleX, o.scaleY, o.angle].map(v => round(v, 3)) }), 'm/' + me.id).then(t => s === net.s && s.room.child('mv/' + me.id).set(t)).catch(() => {}); }));
 canvas.on('object:modified', ({ target }) => ghosts.delete(target.id));
 function ghost(m) { if (m.p !== page().id || !Array.isArray(m.d) || !m.d.every(Number.isFinite) || isHistoryProcessing || !S.room) return; const o = canvas.getObjects().find(x => x.id === m.o); if (!o || o.group || busyObj(o)) return; ghosts.set(o.id, Date.now()); liveBase = ''; const [left, top, scaleX, scaleY, angle] = m.d; o.set({ left, top, scaleX, scaleY, angle }); o.setCoords(); if (o.mask) syncMask(o); canvas.requestRenderAll(); }
 function seeAt(id, m) { const w = net.who.get(id); if (!w) return; const moved = w.p !== m.p; Object.assign(w, { p: okId(m.p) ? m.p : null, x: Number.isFinite(m.x) ? m.x : null, y: Number.isFinite(m.y) ? m.y : null, s: Array.isArray(m.s) ? m.s.filter(okId).slice(0, 40) : [], seen: Date.now() }); placeCurs(); canvas.requestRenderAll(); if (moved) drawPeers(); }
@@ -4303,7 +4383,8 @@ canvas.on('after:render', ({ ctx }) => {
   net.who.forEach(w => { if (w.p !== P || !w.s || !w.s.length) return; ctx.save(); ctx.transform(...v); ctx.strokeStyle = w.color; ctx.lineWidth = 2 / v[0]; all.forEach(o => { if (!w.s.includes(o.id)) return; const c = o.group ? null : o.getCoords(true); if (!c) return; ctx.beginPath(); c.forEach((q, i) => i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)); ctx.closePath(); ctx.stroke(); }); ctx.restore(); });
 });
 const initials = n => (n || L('Tamu', 'Guest')).split(/\s+/).slice(0, 2).map(x => [...x][0] || '').join('').toUpperCase();
-function setNet(s) { const was = net.state; net.state = s; if (s === 'on' && was !== 'on' && S.room) wantAssets(null); drawPeers(); if (joinDlg && s !== 'connecting') joinDlg.say(s); }
+function setNet(s) { net.state = s; drawPeers(); if (joinDlg && s !== 'connecting') joinDlg.say(s); }
+function drawNst() { if (shareDlg) shareDlg.draw(); }
 function drawPeers() {
   const el = $('peers'); placeCurs(); if (!el) return; const l = [...net.who.values()], go = w => { const i = S.pages.findIndex(p => p.id === w.p); if (i >= 0) goPage(i); };
   el.replaceChildren(...l.slice(0, 4).map(w => { const i = S.pages.findIndex(p => p.id === w.p); return h('button.av', { type: 'button', style: { background: w.color }, title: (w.name || L('Tamu', 'Guest')) + (w.role === 'view' ? L(', hanya melihat', ', viewing') : '') + (i >= 0 ? L(`, halaman ${i + 1}`, `, page ${i + 1}`) : ''), onclick: () => go(w) }, initials(w.name)); }), ...(l.length > 4 ? [h('span.av', { style: { background: '#5B6472' } }, '+' + (l.length - 4))] : []));
@@ -4312,14 +4393,14 @@ function drawPeers() {
 
 /* the share window */
 let shareDlg = null, joinDlg = null;
-const NET_TEXT = () => ({ connecting: L('Menyambungkan…', 'Connecting…'), on: net.who.size ? L(`Tersambung dengan ${net.who.size} orang`, `Connected with ${net.who.size} ${net.who.size === 1 ? 'person' : 'people'}`) : L('Siap. Belum ada orang lain di sini.', 'Ready. Nobody else is here yet.'), alone: L('Menunggu orang yang punya akses edit membuka desain ini', 'Waiting for an editor to open this design'), offline: L('Belum tersambung. Dicoba lagi otomatis.', 'Not connected yet. Trying again by itself.'), off: '' })[net.state];
-function startRoom(e, v) { S.pages = S.pages.map(tidyIds); hist = [{ pages: S.pages, cur: S.cur }]; hi = 0; S.room = { e, v, role: 'edit', owner: true, ts: {} }; shadow = new Map(); rawOrder = {}; localOps(); saveSoon(); return loadLive(); }
+const NET_TEXT = () => { const f = net.s && net.s.left, n = net.who.size; return ({ connecting: L('Menyambungkan…', 'Connecting…'), on: f && f.put ? L(`Mengirim ${f.put} gambar atau video. Jangan ditutup dulu.`, `Sending ${f.put} pictures or films. Keep this open.`) : f && f.get ? L(`Mengambil ${f.get} gambar atau video…`, `Fetching ${f.get} pictures or films…`) : S.room && S.room.due.size ? L('Mengirim perubahan…', 'Sending changes…') : L('Tersimpan. Tautannya bisa dibuka kapan saja.', 'Saved. The link works at any time.') + (n ? ' ' + L(`${n} orang lain sedang di sini.`, `${n} other ${n === 1 ? 'person is' : 'people are'} here.`) : ''), gone: L('Desain ini tidak lagi dibagikan oleh pemiliknya. Salinanmu tetap ada.', 'The owner no longer shares this design. You keep your copy.'), offline: L('Belum tersambung. Perubahanmu disimpan di sini dan dikirim nanti.', 'Not connected. Your changes are kept here and sent later.'), off: '' })[net.state]; };
+function startRoom(e, v) { S.pages = S.pages.map(tidyIds); hist = [{ pages: S.pages, cur: S.cur }]; hi = 0; S.room = { e, v, role: 'edit', owner: true, seen: 0, due: new Set(), ts: {} }; shadow = new Map(); rawOrder = {}; localOps(); saveSoon(); return loadLive(); }
 async function shareDialog() {
-  finishEdit(); commit(); const nm = h('input.fld', { id: 'myname', value: me.name, maxlength: 30, placeholder: L('Misalnya Nasih', 'Such as Ann'), 'aria-label': L('Namamu', 'Your name'), onchange: () => { setName(nm.value); net.host ? roster() : tell({ t: 'name', name: me.name }); } }), body = h('div');
+  finishEdit(); commit(); const nm = h('input.fld', { id: 'myname', value: me.name, maxlength: 30, placeholder: L('Misalnya Nasih', 'Such as Ann'), 'aria-label': L('Namamu', 'Your name'), onchange: () => { setName(nm.value); sayName(); } }), body = h('div');
   const link = (view, t, s) => { const url = roomLink(S.room, view), box = h('input.fld', { readOnly: true, value: url, id: view ? 'lview' : 'ledit', 'aria-label': t, onclick: e => e.target.select() }); return h('div.lnk', {}, h('b', {}, t), h('small', {}, s), h('div', {}, box, h('button.ghost', { type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(url); } catch (e) { box.select(); document.execCommand('copy'); } toast(L('Tautan disalin', 'Link copied')); } }, ic('Copy'), L('Salin', 'Copy')))); };
   let sig = ''; const draw = () => {
-    const R = S.room, s = R ? R.role + R.v : 'none'; if (s !== sig) { sig = s; body.replaceChildren(...(!R ? [h('p', { style: { margin: '0 0 14px' } }, L('Orang yang membuka tautannya bisa mengedit desain ini bersamaan denganmu, tanpa perlu akun.', 'Anyone who opens the link can edit this design together with you. No account needed.')), h('button.primary', { type: 'button', id: 'mkroom', style: { width: '100%' }, onclick: async () => { setName(nm.value); const e = newCode(); await startRoom(e, await viewOf(e)); netStart(S.room); drawPeers(); } }, ic('Link'), L('Buat tautan', 'Create a link'))]
-      : [...(R.role === 'edit' ? [link(false, L('Bisa mengedit', 'Can edit'), L('Untuk teman kerja', 'For people you work with'))] : []), link(true, L('Hanya melihat', 'Can only view'), L('Untuk yang perlu memeriksa saja. Tetap bisa memberi komentar.', 'For people who only need to check. They can still comment.')), h('div.nst', { id: 'nst' }), h('div', { id: 'ppl' }), h('button.ghost', { type: 'button', id: 'rfile', onclick: async () => { try { await saveFile(await roomFile(R.role === 'view'), fileName() + '-bareng.json'); } catch (e) { toast(L('File batal atau gagal dibuat', 'The file was cancelled or failed')); } } }, ic('GitMerge'), L('Kirim lewat file', 'Send as a file')), h('p.note', {}, L('Kalau jaringan memblokir sambungan, kirim file ini lewat WhatsApp atau email. Temanmu membukanya di UtakAtik lewat Impor file, dan perubahannya digabung.', 'If a network blocks the connection, send this file by chat or email. Your colleague opens it in UtakAtik with Import a file, and the changes are merged.')), h('p.note', {}, L('Setidaknya satu orang yang bisa mengedit perlu membuka desain ini supaya yang lain bisa masuk. Foto, video, dan isi desain dikirim langsung antarbrowser.', 'At least one editor must have this design open for others to join. Pictures, films and the design itself go straight from browser to browser.')), h('button.link2', { type: 'button', id: 'unshare', onclick: () => confirmBox(L('Berhenti berbagi?', 'Stop sharing?'), L('Desain ini tetap ada di perangkatmu, tetapi perubahanmu tidak lagi terkirim. Orang yang sudah pernah membukanya tetap punya salinannya.', 'The design stays on your device, but your changes are no longer sent. People who opened it keep their copy.'), L('Berhenti berbagi', 'Stop sharing'), () => { netStop(); S.room = null; seeOnly(); saveSoon(); sig = ''; draw(); drawPeers(); renderAll(); }) }, ic('Unlink'), L('Berhenti berbagi', 'Stop sharing'))])); }
+    const R = S.room, s = R ? R.role + R.v : 'none'; if (s !== sig) { sig = s; body.replaceChildren(...(!R ? [h('p', { style: { margin: '0 0 14px' } }, L('Orang yang membuka tautannya bisa mengedit desain ini bersamaan denganmu, tanpa perlu akun. Salinan terkunci disimpan di Firebase supaya tautannya bisa dibuka kapan saja.', 'Anyone who opens the link can edit this design together with you. No account needed. An encrypted copy is kept in Firebase so the link works at any time.')), h('button.primary', { type: 'button', id: 'mkroom', style: { width: '100%' }, onclick: async () => { setName(nm.value); const e = newCode(); await startRoom(e, await viewOf(e)); netStart(S.room); drawPeers(); } }, ic('Link'), L('Buat tautan', 'Create a link'))]
+      : [...(R.role === 'edit' ? [link(false, L('Bisa mengedit', 'Can edit'), L('Untuk teman kerja', 'For people you work with'))] : []), link(true, L('Hanya melihat', 'Can only view'), L('Untuk yang perlu memeriksa saja. Tetap bisa memberi komentar.', 'For people who only need to check. They can still comment.')), h('div.nst', { id: 'nst' }), h('div', { id: 'ppl' }), h('button.ghost', { type: 'button', id: 'rfile', onclick: async () => { try { await saveFile(await roomFile(R.role === 'view'), fileName() + '-bareng.json'); } catch (e) { toast(L('File batal atau gagal dibuat', 'The file was cancelled or failed')); } } }, ic('GitMerge'), L('Kirim lewat file', 'Send as a file')), h('p.note', {}, L('Untuk video besar atau saat tidak ada internet, kirim file ini lewat WhatsApp atau email. Temanmu membukanya di UtakAtik lewat Impor file, dan perubahannya digabung.', 'For large films or without internet, send this file by chat or email. Your colleague opens it in UtakAtik with Import a file, and the changes are merged.')), h('p.note', {}, L('Isi desain dikunci sebelum dikirim. Hanya orang yang punya tautannya yang bisa membacanya, jadi bagikan tautannya hanya ke orang yang kamu percaya. File di atas 25 MB tidak ikut terkirim.', 'The design is encrypted before it is sent. Only people with the link can read it, so share it only with people you trust. Files over 25 MB are not sent.')), h('button.link2', { type: 'button', id: 'unshare', onclick: () => confirmBox(L('Berhenti berbagi?', 'Stop sharing?'), R.owner ? L('Desain ini tetap ada di perangkatmu. Tautannya tidak bisa dibuka lagi dan salinannya di Firebase dihapus. Orang yang sudah pernah membukanya tetap punya salinannya.', 'The design stays on your device. The link stops working and the copy in Firebase is deleted. People who opened it keep their copy.') : L('Desain ini tetap ada di perangkatmu, tetapi tidak lagi tersambung dengan yang lain.', 'The design stays on your device but is no longer connected with the others.'), L('Berhenti berbagi', 'Stop sharing'), () => { const old = S.room; if (old.owner) old.due.clear(); netStop(); S.room = null; dropRoom(old); seeOnly(); saveSoon(); sig = ''; draw(); drawPeers(); renderAll(); }) }, ic('Unlink'), L('Berhenti berbagi', 'Stop sharing'))])); }
     if (R) { const n = body.querySelector('#nst'); if (n) { n.dataset.net = net.state; n.textContent = NET_TEXT(); } const p = body.querySelector('#ppl'); if (p) p.replaceChildren(...[...net.who.values()].map(w => h('div.prs', {}, h('span.av', { style: { background: w.color } }, initials(w.name)), h('span', {}, w.name || L('Tamu', 'Guest')), h('small', {}, w.role === 'view' ? L('hanya melihat', 'viewing') : L('bisa mengedit', 'can edit'))))); }
   };
   const d = modal(d => [h('div.dlg', {}, h('h2', {}, L('Kerja bareng', 'Work together')), h('label', { style: { display: 'block', margin: '12px 0 16px', fontWeight: 600, fontSize: '14px' } }, L('Namamu', 'Your name'), nm), body), closeX(d)], 500); shareDlg = { draw }; d.addEventListener('close', () => { if (nm.value.trim() !== me.name) nm.onchange(); shareDlg = null; }); draw();
@@ -4330,15 +4411,15 @@ function seeOnly() { const v = seeing(); document.body.classList.toggle('seeing'
 async function openRoomLink(hash) {
   const m = ROOM_LINK.exec(hash); if (!m) return false; history.replaceState(null, '', location.pathname + location.search + '#beranda'); if (hosted) return true;
   const e = m[1] === 'bareng' ? m[2] : '', v = e ? await viewOf(e) : m[2], l = await readAll('m:'), old = l.find(x => x.room === v && !x.trashed); await leaveEditor(); await goHome();
-  if (old) { if (e) { const d = await getKey('d:' + old.id), r = readRoom(d && d.room); if (r && r.role !== 'edit') await write(s => s.put({ ...d, room: { ...r, e, role: 'edit' } }, 'd:' + old.id)); } await openDesign(old.id); return true; }
-  const R = { e, v, role: e ? 'edit' : 'view', ts: {} }, nm = h('input.fld', { id: 'joinname', value: me.name, maxlength: 30, placeholder: L('Misalnya Nasih', 'Such as Ann'), 'aria-label': L('Namamu', 'Your name') }), st = h('p.nst', { style: { display: 'none' } }), go = h('button.primary', { type: 'submit', id: 'joinok', style: { width: '100%', marginTop: '14px' } }, L('Gabung', 'Join'));
+  if (old) { if (e) { const d = await getKey('d:' + old.id), r = readRoom(d && d.room); if (r && r.role !== 'edit') await write(s => s.put({ ...d, room: { ...r, e, role: 'edit', seen: 0, due: [...r.due] } }, 'd:' + old.id)); } await openDesign(old.id); return true; }
+  const R = { e, v, role: e ? 'edit' : 'view', seen: 0, due: new Set(), ts: {} }, nm = h('input.fld', { id: 'joinname', value: me.name, maxlength: 30, placeholder: L('Misalnya Nasih', 'Such as Ann'), 'aria-label': L('Namamu', 'Your name') }), st = h('p.nst', { style: { display: 'none' } }), go = h('button.primary', { type: 'submit', id: 'joinok', style: { width: '100%', marginTop: '14px' } }, L('Gabung', 'Join'));
   const d = modal(d => [h('form.dlg', { onsubmit: ev => { ev.preventDefault(); setName(nm.value); nm.disabled = go.disabled = true; st.style.display = ''; joinDlg.say('connecting'); netStart(R); } }, h('h2', {}, e ? L('Gabung mengedit desain', 'Join this design') : L('Lihat desain ini', 'View this design')), h('p', {}, L('Tulis namamu supaya yang lain tahu siapa yang bergabung.', 'Write your name so the others know who joined.')), nm, st, go), closeX(d)], 420);
-  joinDlg = { d, say: s => { st.dataset.net = s; st.textContent = { connecting: L('Menyambungkan…', 'Connecting…'), alone: L('Belum ada yang membuka desain ini. Minta pemiliknya membukanya, nanti tersambung sendiri.', 'Nobody has this design open. Ask the owner to open it; this page then connects by itself.'), offline: L('Belum bisa tersambung. Dicoba lagi otomatis. Jaringan kantor kadang memblokir sambungan seperti ini.', 'Could not connect. Trying again by itself. Office networks sometimes block this kind of connection.') }[s] || ''; } }; d.addEventListener('close', () => { joinDlg = null; if (!S.room) netStop(); }); return true;
+  joinDlg = { d, say: s => { st.dataset.net = s; st.textContent = { connecting: L('Menyambungkan…', 'Connecting…'), gone: L('Desain ini tidak ditemukan. Mungkin pemiliknya sudah berhenti membagikannya, atau tautannya terpotong.', 'This design was not found. The owner may have stopped sharing it, or the link is incomplete.'), offline: L('Belum bisa tersambung. Dicoba lagi otomatis.', 'Could not connect. Trying again by itself.') }[s] || ''; } }; d.addEventListener('close', () => { joinDlg = null; if (!S.room) netStop(); }); return true;
 }
 /** The first full copy of a design that was not on this device yet. */
 async function firstLoad(R, ops) {
   if (R.busy) return; R.busy = true; const acc = newer(R, ops); if (!acc.some(o => o[0][0] === 'p' && o[1])) { R.busy = false; return; } rawOrder = {}; stamp(R, acc); const fresh = new Set(acc.filter(([k, v]) => k[0] === 'p' && v).map(o => o[0].slice(2))), pages = overlay(acc, fresh)([]), val = k => { const o = acc.find(x => x[0] === k); return o ? JSON.parse(o[1]) : null; };
-  delete R.busy; await enterEditor({ id: uid(), title: val('T') || '', audio: val('A'), caption: val('C') || '', comments: acc.filter(o => o[0][0] === 'k' && o[1]).map(o => JSON.parse(o[1])), pages, room: R, fresh: 'save' }); setNet('on'); if (joinDlg) joinDlg.d.close(); wantAssets(null); toast(R.role === 'edit' ? L('Kamu sudah bergabung', 'You have joined') : L('Kamu melihat desain ini langsung', 'You are viewing this design live'));
+  delete R.busy; await enterEditor({ id: uid(), title: val('T') || '', audio: val('A'), caption: val('C') || '', comments: acc.filter(o => o[0][0] === 'k' && o[1]).map(o => JSON.parse(o[1])), pages, room: R, fresh: 'save' }); if (joinDlg) joinDlg.d.close(); toast(R.role === 'edit' ? L('Kamu sudah bergabung', 'You have joined') : L('Kamu melihat desain ini langsung', 'You are viewing this design live'));
 }
 
 /* ───────── A carousel from pasted text ─────────
@@ -4513,7 +4594,7 @@ async function openRoomFile(d) {
     const R = readRoom({ v: d.v, e: d.e, role: d.e ? 'edit' : 'view', ts: {} }); if (!R || !Array.isArray(d.ops)) throw new Error('format'); if (R.e && await viewOf(R.e) !== R.v) throw new Error('code');
     const as = Object.entries(d.assets || {}).filter(([k, a]) => /^[a-z0-9]{1,20}$/.test(k) && a && /^data:image\//.test(a.data)).map(([k, a]) => [k, readAsset(a)]), add = () => as.forEach(([k, a]) => { if (!assets.has(k)) assets.set(k, a); }), who = str(d.by, 30) || L('temanmu', 'your colleague');
     if (!(S.room && S.room.v === R.v)) { const old = (await readAll('m:')).find(x => x.room === R.v && !x.trashed); await leaveEditor(); if (old) await openDesign(old.id); else { add(); await firstLoad(R, d.ops); netStart(S.room); return toast(L('Desain bersama dari ', 'Shared design from ') + who + L(' sudah dibuka', ' is open')); } }
-    if (S.room.role === 'view' && R.e) { toast(L('Desain ini di perangkatmu hanya bisa dilihat', 'This design is view-only on your device')); } add(); const n = applyOps(d.ops), what = new Set(n.map(o => o[0]).filter(k => k[0] !== 'z')).size; if (!n.length) return toast(L('Isinya sudah sama, tidak ada yang berubah', 'Nothing new, both copies already match')); await loadLive(); toast(L(`${what} perubahan dari ${who} digabung`, `${what} changes from ${who} merged`));
+    if (S.room.role === 'view' && R.e) { toast(L('Desain ini di perangkatmu hanya bisa dilihat', 'This design is view-only on your device')); } add(); const n = applyOps(d.ops); if (S.room.role === 'edit') n.forEach(o => S.room.due.add(o[0])); push(); syncFiles(); const what = new Set(n.map(o => o[0]).filter(k => k[0] !== 'z')).size; if (!n.length) return toast(L('Isinya sudah sama, tidak ada yang berubah', 'Nothing new, both copies already match')); await loadLive(); toast(L(`${what} perubahan dari ${who} digabung`, `${what} changes from ${who} merged`));
   } catch (e) { console.warn(e); toast(L('File kerja bareng ini tidak bisa dibaca', 'This shared work file could not be read')); }
 }
 
@@ -4736,7 +4817,7 @@ function cardMenu(m) {
     it('Copy', L('Buat salinan', 'Make a copy'), async () => { await copyDesign(m.id); refreshHome(); toast(L('Salinan dibuat', 'Copy created')); }),
     it('Trash2', L('Pindahkan ke sampah', 'Move to trash'), async () => { await patchMeta(m.id, { trashed: Date.now() }); refreshHome(); toast(L('Dipindahkan ke sampah', 'Moved to trash')); })].filter(Boolean);
 }
-async function destroy(ids) { await write(s => ids.forEach(id => { s.delete('m:' + id); s.delete('d:' + id); s.delete('v:' + id); s.delete('vi:' + id); })); refreshHome(); toast(L('Dihapus permanen', 'Deleted for good')); }
+async function destroy(ids) { const shared = (await Promise.all(ids.map(id => getKey('d:' + id).catch(() => null)))).map(d => d && readRoom(d.room)).filter(R => R && R.owner); await write(s => ids.forEach(id => { s.delete('m:' + id); s.delete('d:' + id); s.delete('v:' + id); s.delete('vi:' + id); })); shared.forEach(dropRoom); refreshHome(); toast(L('Dihapus permanen', 'Deleted for good')); }
 
 /* ───────── Backup of the whole workspace: every design, image, uploaded font and the brand kit in one file ───────── */
 async function makeBackup() {
@@ -4878,8 +4959,8 @@ document.addEventListener('click', e => { const b = document.activeElement; if (
   await openStorage(); await loadBk();
   const linked = await openFontLink(location.hash);
   if (!await openRoomLink(location.hash)) await applyRoute(location.hash || '#beranda');
-  $('boot').classList.add('done'); if (!linked) refreshFonts();
-  window.racik = { canvas, parseStory, storyPages, STORY, inspectPages, bk, writeBackup, net, me, flat, commit, readPptx, openPdf, pdfPage, assets, playing: () => play, fontGuess, FONTS, FONT_INFO, FONT_TAGS, fontMeta, weightsOf, knownFont, lookMap, fullLook, LOOKS, readXlsx, sheetNumber, restyle, usedColors, gradOf, makeGrad, toBg, MESH, GRAD_LIB, adaptPage, parseTable, addVersion, getKey, write, parseNum, svgBlob, fitScale, sheets, drawing: () => drawing, icons, iconD, findIcons, addIcon, cropState: () => crop, TEMPLATES, templatePages, openDesign, state: S, renderPage, page, history: () => ({ index: hi, length: hist.length }) };
+  $('boot').classList.add('done'); setTimeout(sweepRooms, 4000); if (!linked) refreshFonts();
+  window.racik = { canvas, parseStory, storyPages, STORY, inspectPages, bk, writeBackup, net, netStop, netStart, sweepRooms, byeList, sweepFiles, lock, unlock, me, flat, commit, readPptx, openPdf, pdfPage, assets, playing: () => play, fontGuess, FONTS, FONT_INFO, FONT_TAGS, fontMeta, weightsOf, knownFont, lookMap, fullLook, LOOKS, readXlsx, sheetNumber, restyle, usedColors, gradOf, makeGrad, toBg, MESH, GRAD_LIB, adaptPage, parseTable, addVersion, getKey, write, parseNum, svgBlob, fitScale, sheets, drawing: () => drawing, icons, iconD, findIcons, addIcon, cropState: () => crop, TEMPLATES, templatePages, openDesign, state: S, renderPage, page, history: () => ({ index: hi, length: hist.length }) };
 })();
 })();
 </script>
