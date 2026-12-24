@@ -18,6 +18,14 @@ Desain disimpan di browser, terpisah untuk tiap alamat, jadi tidak ikut pindah s
 
 Membersihkan data browser juga menghapus desain. Simpan backup secara rutin.
 
+## Font sendiri di semua perangkat
+
+1. Di aplikasi: tab **Teks**, bagian **Font sendiri**, pilih **Pakai di semua perangkat**, lalu unduh `font-pribadi.txt`.
+2. Unggah file itu ke repositori ini, di sebelah `index.html`.
+3. Buka tautan khususnya sekali di tiap perangkat.
+
+Isi file terenkripsi. Hanya pemegang tautan yang bisa memakai fontnya, jadi jangan sebarkan tautannya.
+
 ## Memperbarui
 
 Ganti `index.html` dengan versi baru. Desain yang tersimpan di alamat yang sama tidak terpengaruh.
@@ -31,6 +39,7 @@ Desain, foto, dan dokumen diproses di browser dan tidak dikirim ke mana pun. Fon
 | File | Fungsi |
 | --- | --- |
 | `index.html` | Seluruh aplikasi |
+| `font-pribadi.txt` | Font sendiri, terenkripsi |
 
 Model penghapus latar foto (sekitar 16 MB) diambil dari jsDelivr saat pertama dipakai, diperiksa keasliannya, lalu disimpan di browser. Kalau ingin menyimpannya sendiri, tambahkan `hapus-latar/u2netp.txt` dan `hapus-latar/ort.wasm` ke repositori.
 

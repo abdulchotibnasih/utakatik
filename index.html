@@ -773,6 +773,40 @@ async function dropFont(f) {
   if (inUse) confirmBox(L('Hapus font ini?', 'Remove this font?'), L('Font ini dipakai di desain yang terbuka. Teksnya akan tampil dengan font lain.', 'The open design uses this font. Its text will show in another font.'), L('Hapus font', 'Remove font'), go); else go();
 }
 
+/* ───────── The same own fonts on every device ─────────
+   All own fonts go, encrypted (AES-GCM, key from a random code), into one file that sits next to index.html. The code travels only in a private link
+   (…/#font=CODE); the part after # is never sent to a server. A device that opened the link once keeps the code and picks up later versions of the file by itself. */
+const PACK = 'font-pribadi.txt', FONT_LINK = /^#font=([A-Za-z0-9]{20,64})$/, unB64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+const toB64 = b => { let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768)); return btoa(s); };
+const packKey = async (code, salt) => crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 200000 }, await crypto.subtle.importKey('raw', new TextEncoder().encode(code), 'PBKDF2', false, ['deriveKey']), { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+async function makePack(code) {
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)), data = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await packKey(code, salt), new TextEncoder().encode(JSON.stringify(S.fonts))));
+  return { iv: toB64(iv), text: JSON.stringify({ app: 'utakatik-font', version: 1, salt: toB64(salt), iv: toB64(iv), data: toB64(data) }) };
+}
+/** Fetches the file and adds its fonts. Gives the family names, or null when there is nothing newer than `seen`. */
+async function takePack(code, seen) {
+  const r = await fetch(PACK, { cache: 'no-cache' }); if (!r.ok) throw new Error('missing'); const p = JSON.parse(await r.text()); if (p.app !== 'utakatik-font') throw new Error('format'); if (p.iv === seen) return null;
+  const fonts = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unB64(p.iv) }, await packKey(code, unB64(p.salt)), unB64(p.data)))), fams = new Set();
+  for (const [k, d] of Object.entries(fonts)) if (typeof d === 'string' && k.length < 90 && /^data:[\w\/+.;=-]{0,80};base64,[A-Za-z0-9+\/=]+$/.test(d)) { if (S.fonts[k] !== d) await registerFont(k, d).catch(() => {}); if (S.fonts[k]) fams.add(k.split('|')[0]); }
+  fontJobs.clear(); fams.forEach(f => fabric.util.clearFabricFontCache(f)); await write(s => { s.put({ uploads: S.uploads, fonts: S.fonts }, 'lib'); s.put({ code, iv: p.iv }, 'fontkey'); }); return [...fams];
+}
+async function openFontLink(hash) {
+  const m = FONT_LINK.exec(hash); if (!m) return false; history.replaceState(null, '', location.pathname + location.search + '#beranda');
+  try { const f = await takePack(m[1]); setTimeout(() => toast(L('Font siap dipakai di perangkat ini: ', 'Fonts ready on this device: ') + f.join(', ')), 500); }
+  catch (e) { console.warn('font link', e); setTimeout(() => toast(e.message === 'missing' || e instanceof TypeError ? L('File font-pribadi.txt belum ada di alamat ini, atau internetnya terputus', 'font-pribadi.txt is not at this address yet, or you are offline') : L('Kode di tautan ini tidak cocok dengan file fontnya', 'The code in this link does not fit the font file')), 500); }
+  return true;
+}
+async function refreshFonts() { try { const k = await getKey('fontkey'); if (!k || hosted) return; const f = await takePack(k.code, k.iv); if (f) { canvas.requestRenderAll(); toast(L('Font diperbarui: ', 'Fonts updated: ') + f.join(', ')); } } catch (e) { console.warn('font pack', e); } }
+async function shareFonts() {
+  const fams = ownFams(); if (!fams.length) return toast(L('Unggah font dulu', 'Upload a font first')); const old = await getKey('fontkey'), A = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789', code = old ? old.code : [...crypto.getRandomValues(new Uint32Array(24))].map(x => A[x % A.length]).join(''), link = location.origin + location.pathname + '#font=' + code;
+  const box = h('input.fld', { readOnly: true, value: link, id: 'flink', 'aria-label': L('Tautan khusus', 'Private link'), onclick: e => e.target.select() }), step = (n, t, ...x) => h('div', { style: { display: 'flex', gap: '11px', margin: '0 0 15px' } }, h('b', { style: { flex: 'none', width: '24px', height: '24px', borderRadius: '50%', background: '#F0E7FD', color: '#6A1FD0', display: 'grid', placeItems: 'center', fontSize: '13px' } }, String(n)), h('div', { style: { flex: 1, minWidth: 0, fontSize: '14px' } }, h('div', { style: { marginBottom: x.length ? '8px' : 0 } }, t), ...x));
+  modal(d => [h('div.dlg', {}, h('h2', {}, L('Font di semua perangkat', 'Fonts on every device')), h('p', {}, L('Font sendiri: ', 'Your fonts: ') + fams.join(', ')),
+    step(1, L('Unduh paketnya. Isinya terkunci, jadi orang lain tidak bisa memakainya.', 'Download the pack. It is locked, so others cannot use it.'), h('button.ghost', { type: 'button', id: 'fpack', onclick: async () => { const p = await makePack(code); await write(s => s.put({ code, iv: p.iv }, 'fontkey')); await saveFile(new Blob([p.text], { type: 'text/plain' }), PACK).catch(() => toast(L('Gagal mengunduh', 'Download failed'))); } }, ic('Download'), L('Unduh ', 'Download ') + PACK)),
+    step(2, L('Unggah file itu ke repositori GitHub, di sebelah index.html. Namanya jangan diubah.', 'Upload that file to the GitHub repository, next to index.html. Keep its name.')),
+    step(3, L('Buka tautan ini sekali di tiap perangkat. Simpan untukmu sendiri.', 'Open this link once on each device. Keep it to yourself.'), h('div.two', { style: { gridTemplateColumns: '1fr auto' } }, box, h('button.ghost', { type: 'button', id: 'fcopy', style: { width: 'auto', margin: 0 }, onclick: async () => { try { await navigator.clipboard.writeText(link); } catch (e) { box.select(); document.execCommand('copy'); } toast(L('Tautan disalin', 'Link copied')); } }, ic('Copy'), L('Salin', 'Copy')))),
+    h('p.note', { style: { margin: 0 } }, L('Kalau nanti menambah font, ulangi langkah 1 dan 2 saja. Perangkat lain mengikuti sendiri.', 'After adding fonts, repeat steps 1 and 2 only. Other devices follow by themselves.'))), closeX(d)], 520);
+}
+
 /* ───────────────────────── 5. Page rendering (thumbnails and export) ───────────────────────── */
 /* Page backgrounds: a colour or a gradient, which can be straight, round or soft ("mesh": blurred patches over a base colour, placed by a seed). */
 function meshBlobs(b) {
@@ -3192,7 +3226,7 @@ const PANELS = {
     h('h3', {}, L('Kombinasi font', 'Font pairings')),
     PAIRS.map((p, i) => h('button.pair', { type: 'button', 'data-pair': i, onclick: () => addPair(p) }, h('div', { style: { fontFamily: `"${p.a[0]}"`, fontWeight: p.a[1], fontStyle: p.a[2] || 'normal', fontSize: '27px' } }, L(...p.t)), h('div', { style: { fontFamily: `"${p.b[0]}"`, fontWeight: p.b[1], fontSize: '12.5px', marginTop: '7px' } }, L(...p.s)))),
     h('h3', {}, L('Font sendiri', 'Your fonts')),
-    h('button.ghost', { type: 'button', onclick: () => $('fontFile').click() }, ic('Type'), L('Unggah font (TTF, OTF, WOFF)', 'Upload fonts (TTF, OTF, WOFF)')), h('p.note', {}, L('Pilih beberapa file sekaligus, misalnya Book dan Heavy. File satu keluarga digabung jadi satu font.', 'Choose several files at once, such as Book and Heavy. Files of one family become one font.'))],
+    h('button.ghost', { type: 'button', onclick: () => $('fontFile').click() }, ic('Type'), L('Unggah font (TTF, OTF, WOFF)', 'Upload fonts (TTF, OTF, WOFF)')), h('p.note', {}, L('Pilih beberapa file sekaligus, misalnya Book dan Heavy. File satu keluarga digabung jadi satu font.', 'Choose several files at once, such as Book and Heavy. Files of one family become one font.')), !hosted && h('button.link2', { type: 'button', id: 'fshare', onclick: shareFonts }, ic('MonitorSmartphone'), L('Pakai di semua perangkat', 'Use on every device'))],
   uploads: uploadsPanel,
   background: () => {
     const b = page().bg;
@@ -4051,7 +4085,7 @@ async function applyRoute(x) {
   if (m) return openDesign(m[1]);
   return goHome(x === '#proyek' ? 'projects' : x === '#template' ? 'templates' : 'home');
 }
-addEventListener('hashchange', () => applyRoute(location.hash));
+addEventListener('hashchange', async () => { if (await openFontLink(location.hash)) return applyRoute('#beranda'); applyRoute(location.hash); });
 
 function createMenu() {
   const W = h('input.fld', { type: 'number', min: 40, max: 6000, value: 1080, 'aria-label': L('Lebar', 'Width'), id: 'nw' }), H = h('input.fld', { type: 'number', min: 40, max: 6000, value: 1080, 'aria-label': L('Tinggi', 'Height'), id: 'nh' });
@@ -4322,8 +4356,9 @@ document.addEventListener('click', e => { const b = document.activeElement; if (
   await Promise.all([ensureFont('Inter', 400), ensureFont('Inter', 600)]);
   await ensureFont('Space Grotesk', 700);
   await openStorage();
+  const linked = await openFontLink(location.hash);
   await applyRoute(location.hash || '#beranda');
-  $('boot').classList.add('done');
+  $('boot').classList.add('done'); if (!linked) refreshFonts();
   window.racik = { canvas, readPptx, openPdf, pdfPage, assets, playing: () => play, fontGuess, FONTS, FONT_INFO, FONT_TAGS, fontMeta, weightsOf, knownFont, lookMap, fullLook, LOOKS, readXlsx, sheetNumber, restyle, usedColors, gradOf, makeGrad, toBg, MESH, GRAD_LIB, adaptPage, parseTable, addVersion, getKey, write, parseNum, svgBlob, fitScale, sheets, drawing: () => drawing, icons, iconD, findIcons, addIcon, cropState: () => crop, TEMPLATES, templatePages, openDesign, state: S, renderPage, page, history: () => ({ index: hi, length: hist.length }) };
 })();
 })();
