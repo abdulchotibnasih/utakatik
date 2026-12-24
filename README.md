@@ -28,7 +28,11 @@ Isi file terenkripsi. Hanya pemegang tautan yang bisa memakai fontnya, jadi jang
 
 ## Kerja bareng
 
-Buka desain, pilih **Bagikan**, lalu **Buat tautan**. Ada tautan untuk mengedit dan tautan untuk melihat saja. Browser saling terhubung langsung (WebRTC). Layanan gratis PeerJS hanya mempertemukan mereka. Setidaknya satu orang yang bisa mengedit perlu membuka desainnya.
+Buka desain, pilih **Bagikan**, lalu **Buat tautan**. Ada tautan untuk mengedit dan tautan untuk melihat saja. Browser saling terhubung langsung (WebRTC). Layanan gratis PeerJS hanya mempertemukan mereka. Setidaknya satu orang yang bisa mengedit perlu membuka desainnya. Kalau jaringan memblokir sambungan, pakai **Kirim lewat file**.
+
+## Backup
+
+**Proyek → Backup otomatis**: pilih satu folder di laptop (Chrome atau Edge), lalu salinan semua desain ditulis sendiri ke sana.
 
 ## Memperbarui
 
@@ -44,6 +48,7 @@ Desain, foto, dan dokumen diproses di browser dan tidak dikirim ke server mana p
 | --- | --- |
 | `index.html` | Seluruh aplikasi |
 | `font-pribadi.txt` | Font sendiri, terenkripsi |
+| `sw.js`, `manifest.webmanifest`, `ikon-*.png` | Agar bisa dipasang seperti aplikasi dan dibuka tanpa internet |
 
 Model penghapus latar foto (sekitar 16 MB) diambil dari jsDelivr saat pertama dipakai, diperiksa keasliannya, lalu disimpan di browser. Kalau ingin menyimpannya sendiri, tambahkan `hapus-latar/u2netp.txt` dan `hapus-latar/ort.wasm` ke repositori.
 
