@@ -2,11 +2,13 @@
   "rules": {
     ".read": false,
     ".write": false,
+    "owner": { ".write": "auth != null && !data.exists() && newData.isString() && newData.val().length === 32" },
+    "permit": { "$u": { ".write": "auth != null && auth.uid === $u && root.child('owner').exists() && newData.val() === root.child('owner').val()" } },
     "rooms": {
       "$r": {
         ".write": "auth != null && data.exists() && !newData.exists() && data.child('ed').child(auth.uid).val() === data.child('key').val()",
         ".validate": "$r.length === 30",
-        "key": { ".write": "auth != null && !data.exists() && newData.isString() && newData.val().length === 32" },
+        "key": { ".write": "auth != null && !data.exists() && newData.isString() && newData.val().length === 32 && root.child('owner').exists() && root.child('permit').child(auth.uid).val() === root.child('owner').val()" },
         "made": { ".read": "auth != null", ".write": "auth != null && !data.exists() && newData.val() === now && newData.parent().child('key').exists()" },
         "ed": { "$u": { ".write": "auth != null && auth.uid === $u && newData.isString() && newData.val() === newData.parent().parent().child('key').val()" } },
         "ops": {

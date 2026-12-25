@@ -36,6 +36,20 @@ Aturan keamanan database ada di `firebase-rules.json`. Kode `apiKey` di `index.h
 
 Batas: file di atas 25 MB tidak ikut terkirim, pakai **Kirim lewat file**. Paket gratis Firebase membatasi jumlah orang yang tersambung bersamaan, ruang simpan, dan unduhan per bulan. Pemakaiannya terlihat di Firebase Console, bagian Usage.
 
+## Sinkron antarperangkat
+
+Klik **Sinkron** di Beranda, pilih desain yang ikut, lalu **Nyalakan sinkron**. Buka tautan atau kode QR-nya sekali di perangkat lain. Desain, folder, Brand Kit, unggahan (sampai 10 MB), font, dan kalender akan sama di semua perangkat. Isinya dikunci di browser, dan kuncinya hanya ada di tautan itu, jadi simpan tautannya untuk dirimu sendiri.
+
+Hanya perangkat berizin yang bisa membuat tautan atau menyalakan sinkron di alamat ini. Tautan izin untuk teman ada di **Sinkron → Pengaturan lain**.
+
+## Kalender konten
+
+Menu **Kalender** menampilkan jadwal posting, target per hari, dan hari yang masih kurang. Status **Disetujui** atau **Perlu revisi** dari tautan lihat muncul di kartu desain dan di kalender.
+
+## Foto gratis
+
+**Unggahan → Cari foto gratis** mencari di Openverse dan Wikimedia Commons. Foto yang lisensinya meminta nama pembuat ditandai, dan kreditnya bisa ditambahkan ke caption. Pexels bisa dipakai dengan kunci gratis milikmu sendiri.
+
 ## Backup
 
 **Proyek → Backup otomatis**: pilih satu folder di laptop (Chrome atau Edge), lalu salinan semua desain ditulis sendiri ke sana.
@@ -46,7 +60,7 @@ Ganti `index.html` dengan versi baru. Desain yang tersimpan di alamat yang sama 
 
 ## Privasi
 
-Desain, foto, dan dokumen diproses di browser dan tidak dikirim ke server mana pun. Kalau kamu membagikan desain, salinan terenkripsinya disimpan di Firebase supaya orang yang punya tautanmu bisa membukanya. Font dan pustaka di bawah diambil dari internet, jadi aplikasi butuh koneksi. Repositori publik memperlihatkan kode aplikasi, bukan desainmu.
+Desain, foto, dan dokumen diproses di browser dan tidak dikirim ke server mana pun. Kalau kamu membagikan desain, salinan terenkripsinya disimpan di Firebase supaya orang yang punya tautanmu bisa membukanya. Kalau sinkron dinyalakan, salinan terkunci dari desain yang kamu pilih juga disimpan di sana. Kata yang kamu ketik di pencarian foto dikirim ke Openverse, Wikimedia, atau Pexels. Font dan pustaka di bawah diambil dari internet, jadi aplikasi butuh koneksi. Repositori publik memperlihatkan kode aplikasi, bukan desainmu.
 
 ## Isi
 
