@@ -6,7 +6,8 @@ const CORE = [
   'https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.1.11/dist/index.global.js',
   'https://cdnjs.cloudflare.com/ajax/libs/jspdf/4.2.1/jspdf.umd.min.js',
   'https://cdn.jsdelivr.net/npm/qrcode-generator@2.0.4/dist/qrcode.js',
-  'https://cdn.jsdelivr.net/npm/pptxgenjs@4.0.1/dist/pptxgen.bundle.js'
+  'https://cdn.jsdelivr.net/npm/pptxgenjs@4.0.1/dist/pptxgen.bundle.js',
+  'https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.js'
 ];
 const KEEP = ['cdnjs.cloudflare.com', 'cdn.jsdelivr.net', 'unpkg.com', 'fonts.gstatic.com'];
 const far = u => fetch(new Request(u, { mode: 'cors', credentials: 'omit' }));
